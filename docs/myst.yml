@@ -1,0 +1,58 @@
+# See docs at: https://mystmd.org/guide/frontmatter
+version: 1
+project:
+  id: ce3ca642-7faf-48b4-a90b-aec99f5f2b59
+
+  title: Rozpoznání šachových figurek a jejich postavení
+  short_title: Rozpoznání šachových figurek
+  open_access: false
+
+  authors:
+    - name: Nikolas Nosál
+      affiliations:
+        - mendelu
+    - name: Dominik Farlík
+      affiliations:
+        - mendelu
+
+  affiliations:
+    - id: mendelu
+      institution: Mendelova univerzita v Brně, Provozně ekonomická fakulta
+
+  keywords:
+    - počítačové vidění
+    - šachy
+    - detekce objektů
+    - rozpoznání šachovnice
+
+  parts:
+    abstract: >
+      Doplnit abstrakt.
+
+    acknowledgements: >
+      Mendelova univerzita v Brně, Provozně ekonomická fakulta.
+
+    availability: >
+      Doplnit odkaz na repozitář.
+
+  exports:
+    - format: pdf
+      template: templates/lapreprint-typst
+      output: exports/project.pdf
+      kind: "Projekt PV"
+      short_citation: "Nosál"
+      logo: figures/logo.jpg
+      theme: blue.darken(60%)
+
+  toc:
+    - file: index.md
+    - file: introduction.md
+
+site:
+  template: book-theme
+  options:
+    favicon: ~
+    hide_footer_links: true
+    logo_text: Rozpoznání šachových figurek
+  parts:
+    primary_sidebar_footer: " "
