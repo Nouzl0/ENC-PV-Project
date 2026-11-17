@@ -183,3 +183,7 @@ cython_debug/
 # Project
 docs/exports
 docs/_build
+data/*
+!data/project/
+data/project/*
+!data/project/annotations.json

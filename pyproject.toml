@@ -3,13 +3,17 @@ name = "enc-pv-project"
 version = "0.1.0"
 description = "Add your description here"
 readme = "README.md"
-authors = [
-    { name = "Nikolas Nosál", email = "nikolas.nosal@thermofisher.com" }
-]
+authors = [{ name = "Nikolas Nosál", email = "nikolas.nosal@thermofisher.com" }]
 requires-python = ">=3.14"
 dependencies = [
     "mystmd>=1.11.0",
+    "matplotlib>=3.9",
     "opencv-python>=5.0.0.93",
+    "torch>=2.8",
+    "torchvision>=0.23",
+    "typer>=0.27.3",
+    "chess>=1.11.2",
+    "tqdm>=4.70.1",
 ]
 
 [project.scripts]
@@ -18,3 +22,15 @@ enc-pv-project = "enc_pv_project:main"
 [build-system]
 requires = ["uv_build>=0.13.1,<0.14.0"]
 build-backend = "uv_build"
+
+# PyTorch from the CPU index. The Intel XPU build (https://download.pytorch.org/whl/xpu)
+# currently has no resolvable wheels for Python 3.14; switch the URL back to try again,
+# and re-add `triton-xpu = { index = "pytorch-xpu" }` to the sources.
+[tool.uv.sources]
+torch = { index = "pytorch-cpu" }
+torchvision = { index = "pytorch-cpu" }
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true

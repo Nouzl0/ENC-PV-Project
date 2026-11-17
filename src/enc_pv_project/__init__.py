@@ -1,2 +1,3 @@
-def main() -> None:
-    print("Hello from enc-pv-project!")
+from enc_pv_project.main import main
+
+__all__ = ["main"]
