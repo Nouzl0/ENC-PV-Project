@@ -51,7 +51,7 @@ def plot_sweep(rows: list[dict], path: Path) -> None:
     fig, ax = plt.subplots(figsize=(6, 4))
     for key, label in (("val_piece_acc", "piece squares"), ("val_acc", "all squares")):
         by_scale = [[r[key] for r in rows if r["scale"] == s] for s in scales]
-        for s, values in zip(scales, by_scale):
+        for s, values in zip(scales, by_scale, strict=True):
             ax.scatter([s] * len(values), values, alpha=0.35, color="gray")
         ax.plot(scales, [np.mean(v) for v in by_scale], marker="o", label=label)
     ax.set(

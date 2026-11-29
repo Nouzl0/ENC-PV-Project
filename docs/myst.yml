@@ -3,8 +3,8 @@ version: 1
 project:
   id: ce3ca642-7faf-48b4-a90b-aec99f5f2b59
 
-  title: Rozpoznání šachových figurek a jejich postavení
-  short_title: Rozpoznání šachových figurek
+  title: Recognition of Chess Pieces and Their Positions from a Single Photograph
+  short_title: Chess Position Recognition
   open_access: false
 
   authors:
@@ -17,42 +17,77 @@ project:
 
   affiliations:
     - id: mendelu
-      institution: Mendelova univerzita v Brně, Provozně ekonomická fakulta
+      institution: Mendel University in Brno, Faculty of Business and Economics
 
   keywords:
-    - počítačové vidění
-    - šachy
-    - detekce objektů
-    - rozpoznání šachovnice
+    - computer vision
+    - chessboard detection
+    - Hough transform
+    - homography
+    - convolutional neural network
 
   parts:
     abstract: >
-      Doplnit abstrakt.
+      The report describes a system that recovers the piece placement of a chess
+      position from a single photograph. The board is located with the Canny
+      detector and the probabilistic Hough transform, refined to the 8 x 8 playing
+      grid by fitting a comb of evenly spaced lines to the edge profile, and
+      rectified by a homography; each of the 64 squares is then classified by a
+      small convolutional network into 13 classes. Training photographs are brought
+      into a common orientation by projecting the annotated piece positions onto
+      the detected grid, which also rejects incorrectly detected grids; at
+      inference the orientation is estimated from the square colours and the
+      distribution of the pieces. On the test split of the public ChessReD2K
+      dataset the complete system classifies 94.8 % of the squares correctly and
+      recognises 46.1 % of the positions without error. For the 95 % of
+      photographs whose grid is detected correctly these figures rise to 98.3 %
+      and 48.3 %, and 79 % of the positions have at most one wrong square; the
+      remaining 5 % with an incorrect grid cause two thirds of all errors. A small
+      dataset with labels generated from a known trajectory of the pieces was used
+      to verify the geometric pipeline, which succeeded on all its photographs.
 
     acknowledgements: >
-      Mendelova univerzita v Brně, Provozně ekonomická fakulta.
+      Mendel University in Brno, Faculty of Business and Economics.
 
     availability: >
-      Doplnit odkaz na repozitář.
+      Source code, tests and instructions for reproducing all experiments are in
+      the project repository (README.md).
 
   exports:
     - format: pdf
       template: templates/lapreprint-typst
       output: exports/project.pdf
-      kind: "Projekt PV"
+      kind: "Project PV"
       short_citation: "Nosál"
       logo: figures/logo.jpg
       theme: blue.darken(60%)
 
+  bibliography:
+    - references.bib
+
+  numbering:
+    figure:
+      continue: true
+    table:
+      continue: true
+    equation:
+      continue: true
+
   toc:
     - file: index.md
     - file: introduction.md
+    - file: related-work.md
+    - file: data.md
+    - file: method.md
+    - file: experiments.md
+    - file: discussion.md
+    - file: conclusion.md
 
 site:
   template: book-theme
   options:
     favicon: ~
     hide_footer_links: true
-    logo_text: Rozpoznání šachových figurek
+    logo_text: Chess Position Recognition
   parts:
     primary_sidebar_footer: " "

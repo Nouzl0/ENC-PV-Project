@@ -13,13 +13,14 @@ from torch import nn
 from torch.utils.data import DataLoader
 from tqdm import tqdm
 
-from enc_pv_project.classes import EMPTY, NUM_CLASSES
+from enc_pv_project.classes import NUM_CLASSES, accuracies
 from enc_pv_project.dataset import DatasetConfig, SquareDataset, split_names
-from enc_pv_project.model import build_model, pick_device
+from enc_pv_project.model import build_model, init_from, pick_device
 
 RESULT_FIELDS = [
     "time", "model", "scale", "seed", "epochs", "size",
     "train_images", "val_images", "val_acc", "val_piece_acc", "best_epoch",
+    "dataset", "init",
 ]  # fmt: skip
 
 
@@ -27,6 +28,28 @@ def _seed_everything(seed: int) -> None:
     random.seed(seed)
     np.random.seed(seed)
     torch.manual_seed(seed)
+
+
+def _crops(x: torch.Tensor, y: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+    """A batch holds whole photos, (photos, 64, ...); flatten it to single crops."""
+    return x.flatten(0, 1), y.flatten()
+
+
+def _append_result(results: Path, row: dict) -> None:
+    """Append a row to results.csv; an older file without the newer columns is
+    rewritten once with them (left empty for the old rows)."""
+    rows = []
+    if results.exists():
+        with results.open(newline="", encoding="utf-8") as f:
+            reader = csv.DictReader(f)
+            if reader.fieldnames != RESULT_FIELDS:
+                rows = list(reader)
+    mode = "w" if rows or not results.exists() else "a"
+    with results.open(mode, newline="", encoding="utf-8") as f:
+        writer = csv.DictWriter(f, RESULT_FIELDS, restval="")
+        if mode == "w":
+            writer.writeheader()
+        writer.writerows([*rows, row])
 
 
 def _class_weights(labels: np.ndarray) -> torch.Tensor:
@@ -42,15 +65,11 @@ def evaluate(model: nn.Module, loader: DataLoader, device: torch.device) -> dict
     model.eval()
     cm = np.zeros((NUM_CLASSES, NUM_CLASSES), np.int64)  # rows = truth, cols = pred
     for x, y in loader:
+        x, y = _crops(x, y)
         pred = model(x.to(device)).argmax(1).cpu().numpy()
         np.add.at(cm, (y.numpy(), pred), 1)
-    total = cm.sum()
-    pieces = cm[EMPTY + 1 :].sum()
-    return {
-        "acc": float(np.trace(cm) / max(total, 1)),
-        "piece_acc": float(np.trace(cm[EMPTY + 1 :, EMPTY + 1 :]) / max(pieces, 1)),
-        "confusion": cm,
-    }
+    acc, piece_acc = accuracies(cm)
+    return {"acc": acc, "piece_acc": piece_acc, "confusion": cm}
 
 
 def train(
@@ -60,15 +79,18 @@ def train(
     epochs: int = 30,
     seed: int = 0,
     size: int = 64,
-    batch_size: int = 64,
+    batch_images: int = 4,
     lr: float = 2e-3,
     out_dir: Path = Path("runs"),
+    init: Path | None = None,
 ) -> dict:
     """Train one model at one crop scale; returns the best validation metrics.
 
     The best epoch is chosen by piece-square accuracy (plain accuracy is dominated by
-    empty squares). Writes `runs/<model>_s<scale>_seed<seed>.pt` and appends a row to
-    `runs/results.csv`.
+    empty squares). Writes `runs/<dataset>_<model>_s<scale>_seed<seed>.pt` and appends a
+    row to `runs/results.csv`. Each batch holds `batch_images` photos (64 crops each).
+    `init` starts from the weights of an earlier checkpoint (fine-tuning); the run's
+    files then end in `_ft`.
     """
     _seed_everything(seed)
     device = pick_device()
@@ -77,14 +99,17 @@ def train(
     val_ds = SquareDataset(config, val_names, scale, size, augment=False)
     print(
         f"{model_name} scale={scale} seed={seed} device={device} | "
-        f"{len(train_names)} train / {len(val_names)} val images, "
-        f"{len(train_ds)} / {len(val_ds)} crops"
+        f"{len(train_ds)} train / {len(val_ds)} val images, "
+        f"{len(train_ds.labels)} / {len(val_ds.labels)} crops"
     )
 
-    train_dl = DataLoader(train_ds, batch_size, shuffle=True, drop_last=True)
-    val_dl = DataLoader(val_ds, batch_size)
+    train_dl = DataLoader(train_ds, batch_images, shuffle=True, drop_last=True)
+    val_dl = DataLoader(val_ds, batch_images)
 
-    model = build_model(model_name).to(device)
+    model = build_model(model_name)
+    if init is not None:
+        init_from(model, model_name, init)
+    model = model.to(device)
     loss_fn = nn.CrossEntropyLoss(weight=_class_weights(train_ds.labels).to(device))
     opt = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=1e-4)
     sched = torch.optim.lr_scheduler.OneCycleLR(
@@ -92,7 +117,9 @@ def train(
     )
 
     out_dir.mkdir(parents=True, exist_ok=True)
-    tag = f"{model_name}_s{scale:g}_seed{seed}"
+    tag = f"{config.image_dir.name}_{model_name}_s{scale:g}_seed{seed}"
+    if init is not None:
+        tag += "_ft"
     best = {"piece_acc": -1.0, "acc": 0.0, "epoch": 0}
     history = {"loss": [], "val_acc": [], "val_piece_acc": []}
 
@@ -101,6 +128,7 @@ def train(
         model.train()
         running = 0.0
         for x, y in train_dl:
+            x, y = _crops(x, y)
             x, y = x.to(device), y.to(device)
             opt.zero_grad()
             loss = loss_fn(model(x), y)
@@ -136,17 +164,13 @@ def train(
         "seed": seed,
         "epochs": epochs,
         "size": size,
-        "train_images": len(train_names),
-        "val_images": len(val_names),
+        "train_images": len(train_ds),
+        "val_images": len(val_ds),
         "val_acc": round(best["acc"], 4),
         "val_piece_acc": round(best["piece_acc"], 4),
         "best_epoch": best["epoch"],
+        "dataset": config.image_dir.name,
+        "init": init.name if init is not None else "",
     }
-    results = out_dir / "results.csv"
-    new = not results.exists()
-    with results.open("a", newline="", encoding="utf-8") as f:
-        w = csv.DictWriter(f, RESULT_FIELDS)
-        if new:
-            w.writeheader()
-        w.writerow(row)
+    _append_result(out_dir / "results.csv", row)
     return {**row, "confusion": best["confusion"], "history": history, "tag": tag}

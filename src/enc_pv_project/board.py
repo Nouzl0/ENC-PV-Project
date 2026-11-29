@@ -37,7 +37,7 @@ def order_corners(pts: np.ndarray) -> np.ndarray:
     return np.roll(pts, -int(np.argmin(pts.sum(axis=1))), axis=0)
 
 
-def _detect_segments(gray: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+def detect_segments(gray: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     """Canny + probabilistic Hough. Returns (edges, segments Nx4)."""
     h, w = gray.shape
     blur = cv2.GaussianBlur(gray, (5, 5), 0)
@@ -69,15 +69,12 @@ def _board_mask(segs: np.ndarray, shape: tuple[int, int]) -> np.ndarray:
     n, labels, _, _ = cv2.connectedComponentsWithStats(density)
     if n <= 1:
         return np.zeros_like(density)
-    # Prefer the component that holds the most segment length, not just the biggest.
-    best, best_score = 0, -1.0
-    for i in range(1, n):
-        score = 0.0
-        for x1, y1, x2, y2 in segs:
-            if labels[(y1 + y2) // 2, (x1 + x2) // 2] == i:
-                score += float(np.hypot(x2 - x1, y2 - y1))
-        if score > best_score:
-            best, best_score = i, score
+    # Prefer the component that holds the most segment length, not just the biggest:
+    # each segment votes with its length for the component under its midpoint.
+    x1, y1, x2, y2 = segs.T
+    owner = labels[(y1 + y2) // 2, (x1 + x2) // 2]
+    length = np.hypot(x2 - x1, y2 - y1)
+    best = int(np.bincount(owner, weights=length, minlength=n)[1:].argmax()) + 1
     return (labels == best).astype(np.uint8) * 255
 
 
@@ -150,7 +147,7 @@ def _refine_to_grid(img: np.ndarray, paper: np.ndarray) -> np.ndarray:
 def detect_board(img: np.ndarray) -> BoardDetection | None:
     """Find the 8x8 playing grid in a BGR image, or None if no board is found."""
     gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
-    edges, segs = _detect_segments(gray)
+    edges, segs = detect_segments(gray)
     mask = _board_mask(segs, gray.shape)
     paper = _quad_from_mask(mask) if mask.any() else None
     if paper is None:

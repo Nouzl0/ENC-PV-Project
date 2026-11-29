@@ -107,3 +107,9 @@
 [-IMPORTS-]
 
 [-CONTENT-]
+
+// Reference list (MyST writes the cited entries of references.bib to main.bib).
+#{
+  show bibliography: set text(8pt)
+  bibliography("main.bib", title: text(10pt, "References"), style: "ieee")
+}

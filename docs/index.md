@@ -1,10 +1,8 @@
-# Rozpoznání šachových figurek a jejich postavení
+# Recognition of Chess Pieces and Their Positions from a Single Photograph
 
-**Projekt PV** — Mendelova univerzita v Brně, Provozně ekonomická fakulta
+**Project PV**, Mendel University in Brno, Faculty of Business and Economics
 
-Webová verze projektové zprávy; celý dokument je dostupný i jako PDF.
-
-Data source images - https://github.com/tmasouris/end-to-end-chess-recognition
+Web version of the project report; the full document is also available as a PDF.
 
 ```{tableofcontents}
 ```

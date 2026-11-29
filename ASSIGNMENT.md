@@ -26,7 +26,7 @@ photo → board detection → perspective correction → 64 squares → classifi
 5. **Position assembly** – combine the results into a FEN string.
 
 ### Tools
-- Implemented in **Python** (≥ 3.14) using **OpenCV**, with a CLI built on **Typer**.
+- Implemented in **Python** (≥ 3.14) using **OpenCV** (board detection), **PyTorch** (square classifier) and **python-chess** (FEN), with a CLI built on **Typer**.
 - Dependencies managed with **uv**.
 - Documentation written in **MyST Markdown** (`mystmd`), exportable to web and PDF.
 
@@ -37,6 +37,6 @@ photo → board detection → perspective correction → 64 squares → classifi
 | 1 | Project setup, documentation, data preparation | done |
 | 2 | Board detection and square grid | done |
 | 3 | Square cropping and training data preparation | done |
-| 4 | Piece classification | 22.11.26 |
-| 5 | FEN assembly, CLI, evaluation | 22.11.26 |
-| 6 | Finalising the project report | 29.11.26 |
+| 4 | Piece classification | done |
+| 5 | FEN assembly, CLI, evaluation | done |
+| 6 | Finalising the project report | draft done; final numbers after the remaining training runs |

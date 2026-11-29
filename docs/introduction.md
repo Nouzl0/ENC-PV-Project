@@ -1,4 +1,10 @@
 (introduction)=
-# Úvod
+# Introduction
 
-Doplnit.
+A chess position is fully described by the contents of 64 squares, each of which is empty or holds one of twelve pieces. Transcribing a position from an over-the-board game is nevertheless slow and error-prone, and electronic boards that report the position automatically are expensive and must be present during the game. A method that recovers the position from an ordinary phone photograph would allow games to be digitised afterwards and positions to be analysed with a chess engine.
+
+The task is to return, for a colour photograph of a chessboard, the piece-placement field of the FEN string, that is, the content of all 64 squares in the standard orientation with a8 in the upper-left corner. Real photographs make this difficult: the board is seen in perspective from an arbitrary side and elevation, tall pieces occlude their neighbours, lighting is uneven and chess sets differ. Two kinds of error must be distinguished. Geometric errors (a missed board, a misplaced grid, a wrong orientation) usually corrupt the whole position, whereas appearance errors (a bishop taken for a pawn) affect single squares.
+
+This report describes a modular solution that keeps the two apart. The board is located and rectified with classical operators whose behaviour can be inspected step by step, and a learned model is used only where the problem is one of appearance: deciding what stands on one square. The pipeline was developed on a small dataset recorded for this purpose, whose labels follow from a fixed trajectory of the pieces, and then trained and evaluated on the public ChessReD dataset [@masouris2024].
+
+The contributions are a board detector without trained parameters, based on the density of Hough segments and a comb fit to the edge profile of the rectified board; a way of bringing training photographs into a common orientation by projecting the annotated piece positions onto the detected grid, which also rejects incorrectly detected grids; and an evaluation that separates the accuracy of the classifier from that of the complete system. {ref}`related-work` reviews published approaches, {ref}`data` describes the datasets, {ref}`method` the pipeline, {ref}`experiments` the results and {ref}`discussion` the limitations.

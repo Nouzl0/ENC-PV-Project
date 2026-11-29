@@ -9,38 +9,29 @@ on the board (0..63). Image 1 = only b-pawn on A8, image 75 = only w-king on A1.
 import json
 from pathlib import Path
 
+import chess
+
 # chain order, head first, as FEN letters (lowercase = black, uppercase = white)
 CHAIN = ["p", "r", "n", "b", "q", "k", "P", "R", "N", "B", "Q", "K"]
 N_SQUARES = 64
 N_IMAGES = N_SQUARES + len(CHAIN) - 1  # 75
 
 
-def snake_square(idx: int) -> tuple[int, int]:
-    """Path index -> (rank 1..8, file 0..7 where 0 = A)."""
+def snake_square(idx: int) -> chess.Square:
+    """Path index -> square (A8 -> H8, H7 -> A7, ...)."""
     row, pos = divmod(idx, 8)
-    return 8 - row, pos if row % 2 == 0 else 7 - pos
+    file = pos if row % 2 == 0 else 7 - pos
+    return chess.square(file, 7 - row)
 
 
 def fen_for(image_no: int) -> str:
     head = image_no - 1
-    board: dict[tuple[int, int], str] = {}
+    board = chess.Board(None)
     for i, piece in enumerate(CHAIN):
         idx = head - i
         if 0 <= idx < N_SQUARES:
-            rank, file = snake_square(idx)
-            board[(rank, file)] = piece
-    rows = []
-    for rank in range(8, 0, -1):
-        row, empty = "", 0
-        for file in range(8):
-            p = board.get((rank, file))
-            if p is None:
-                empty += 1
-            else:
-                row += (str(empty) if empty else "") + p
-                empty = 0
-        rows.append(row + (str(empty) if empty else ""))
-    return "/".join(rows)
+            board.set_piece_at(snake_square(idx), chess.Piece.from_symbol(piece))
+    return board.board_fen()
 
 
 def main() -> None:

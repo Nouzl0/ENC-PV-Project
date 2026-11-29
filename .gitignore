@@ -187,3 +187,6 @@ data/*
 !data/project/
 data/project/*
 !data/project/annotations.json
+# Training outputs and stray predictions
+runs/
+out.svg
