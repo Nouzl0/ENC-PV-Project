@@ -16,6 +16,7 @@ import pytest
 import torch
 from typer.testing import CliRunner
 
+from enc_pv_project.augment import geometric, photometric, window
 from enc_pv_project.classes import (
     BLACK_CLASSES,
     NUM_CLASSES,
@@ -143,13 +144,42 @@ def test_slice_rejects_bad_scale(scale):
         slice_squares(np.zeros((900, 900, 3), np.uint8), scale)
 
 
-@pytest.mark.parametrize("augment", [False, True])
+@pytest.mark.parametrize("augment", [None, "basic", "full"])
 def test_crops_to_tensor(augment):
     crops = np.random.default_rng(1).integers(0, 255, (64, 120, 120, 3), np.uint8)
     x = crops_to_tensor(crops, 64, augment)
     assert x.shape == (64, 3, 64, 64)
     assert x.dtype == torch.float32
     assert torch.isfinite(x).all()
+
+
+@pytest.mark.parametrize("scale", [1.0, 1.2, 1.5, 1.8])
+def test_geometric_crop_sizes(scale):
+    big_scale, side, margin = window(scale)
+    tiles = slice_squares(np.zeros((900, 900, 3), np.uint8), big_scale)
+    tiles = tiles.reshape(64, *tiles.shape[2:])
+    basic = geometric(tiles, side, margin, "basic")
+    full = geometric(tiles, side, margin, "full")
+    assert {c.shape for c in basic} == {(side, side, 3)}
+    assert all(c.shape[0] == c.shape[1] for c in full)
+    assert len({c.shape[0] for c in full}) > 1  # zoom varies the crop side
+    assert all(0.9 * side - 1 <= c.shape[0] <= 1.1 * side + 1 for c in full)
+
+
+def test_colour_augmentation_keeps_light_and_dark_apart():
+    """The per-photo colour change must not let a white piece become darker than a
+    black one: that difference is what separates the two sides."""
+    x = np.empty((2, 8, 8, 3), np.float32)
+    x[0], x[1] = 0.85, 0.2  # light and dark crop of one photograph
+    for _ in range(200):
+        y = photometric(x.copy(), "full").mean(axis=(1, 2, 3))
+        # per-crop gain/offset can move each crop, but not reverse a 0.65 gap
+        assert y[0] > y[1]
+
+
+def test_unknown_augmentation_is_rejected():
+    with pytest.raises(ValueError):
+        photometric(np.zeros((1, 8, 8, 3), np.float32), "strong")
 
 
 # -- datasets ------------------------------------------------------------------------
@@ -203,7 +233,7 @@ def test_init_from(tmp_path):
 
 def test_results_csv_migrates_old_header(tmp_path):
     results = tmp_path / "results.csv"
-    old_fields = RESULT_FIELDS[:-2]
+    old_fields = RESULT_FIELDS[: RESULT_FIELDS.index("dataset")]  # the first header
     with results.open("w", newline="", encoding="utf-8") as f:
         writer = csv.DictWriter(f, old_fields)
         writer.writeheader()
@@ -236,6 +266,13 @@ def test_results_csv_migrates_old_header(tmp_path):
 def test_cli_help(command):
     result = CliRunner().invoke(app, [*command, "--help"])
     assert result.exit_code == 0, result.output
+
+
+@pytest.mark.parametrize("command", ["train", "sweep"])
+def test_training_commands_have_experiment_options(command):
+    result = CliRunner().invoke(app, [command, "--help"], terminal_width=200)
+    for option in ("--augment", "--lr", "--scale", "--init"):
+        assert option in result.output
 
 
 def test_prepare_skips_photos_without_boxes(tmp_path):

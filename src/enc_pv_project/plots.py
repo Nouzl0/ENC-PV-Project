@@ -46,17 +46,23 @@ def plot_confusion(cm: np.ndarray, path: Path) -> None:
 
 
 def plot_sweep(rows: list[dict], path: Path) -> None:
-    """Validation accuracy against crop scale (mean over seeds, dots = single runs)."""
-    scales = sorted({r["scale"] for r in rows})
+    """Validation piece-square accuracy against crop scale, one line per augmentation
+    level (mean over seeds, dots = single runs)."""
     fig, ax = plt.subplots(figsize=(6, 4))
-    for key, label in (("val_piece_acc", "piece squares"), ("val_acc", "all squares")):
-        by_scale = [[r[key] for r in rows if r["scale"] == s] for s in scales]
+    for level in sorted({r["augment"] for r in rows}):
+        sub = [r for r in rows if r["augment"] == level]
+        scales = sorted({r["scale"] for r in sub})
+        by_scale = [
+            [r["val_piece_acc"] for r in sub if r["scale"] == s] for s in scales
+        ]
+        (line,) = ax.plot(
+            scales, [np.mean(v) for v in by_scale], marker="o", label=f"{level} aug."
+        )
         for s, values in zip(scales, by_scale, strict=True):
-            ax.scatter([s] * len(values), values, alpha=0.35, color="gray")
-        ax.plot(scales, [np.mean(v) for v in by_scale], marker="o", label=label)
+            ax.scatter([s] * len(values), values, alpha=0.35, color=line.get_color())
     ax.set(
         xlabel="crop scale (crop side / square side)",
-        ylabel="validation accuracy",
+        ylabel="validation piece-square accuracy",
         title="Crop scale comparison",
     )
     ax.legend()

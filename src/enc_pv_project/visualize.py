@@ -5,6 +5,8 @@ For a photo `<stem>` it writes
                           (green) and square centres (red), next to the Canny edge map
     <stem>_warp.jpg       rectified board with the square grid drawn on it
     <stem>_squares.jpg    the 64 crops at the chosen scale, as separate tiles
+    <stem>_augmented.jpg  (with an augmentation level) the 64 crops as one training
+                          step sees them, at the network input size
 When no board is found only the detection image is written (segments + edges), which
 is the one needed to see why.
 """
@@ -16,6 +18,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
+from enc_pv_project.augment import geometric, photometric, window
 from enc_pv_project.board import detect_board, detect_segments, square_centers
 from enc_pv_project.squares import PAD, SQUARE, slice_squares, warp_padded
 
@@ -59,7 +62,25 @@ def mosaic(tiles: np.ndarray) -> np.ndarray:
     return canvas
 
 
-def visualize_photo(photo: Path, out_dir: Path, scale: float) -> dict[str, np.ndarray]:
+def augment_view(
+    big: np.ndarray, scale: float, level: str, size: int = 64
+) -> np.ndarray:
+    """Mosaic of the 64 crops after one random augmentation (as in `SquareDataset`),
+    at the network input size, shown enlarged x2."""
+    big_scale, side, margin = window(scale)
+    tiles = slice_squares(big, big_scale)
+    crops = geometric(tiles.reshape(64, *tiles.shape[2:]), side, margin, level)
+    x = np.stack(
+        [cv2.resize(c, (size, size), interpolation=cv2.INTER_AREA) for c in crops]
+    )
+    x = photometric(x.astype(np.float32) / 255.0, level)
+    x = (x * 255).round().astype(np.uint8).repeat(2, axis=1).repeat(2, axis=2)
+    return mosaic(x.reshape(8, 8, *x.shape[1:]))
+
+
+def visualize_photo(
+    photo: Path, out_dir: Path, scale: float, augment: str | None = None
+) -> dict[str, np.ndarray]:
     """Write the debug images of one photo to `out_dir`; returns them by name."""
     img = cv2.imread(str(photo))
     if img is None:
@@ -76,6 +97,8 @@ def visualize_photo(photo: Path, out_dir: Path, scale: float) -> dict[str, np.nd
             "warp": warp_view(big),
             "squares": mosaic(slice_squares(big, scale)),
         }
+        if augment is not None:
+            images["augmented"] = augment_view(big, scale, augment)
     out_dir.mkdir(parents=True, exist_ok=True)
     for name, image in images.items():
         cv2.imwrite(str(out_dir / f"{photo.stem}_{name}.jpg"), image)

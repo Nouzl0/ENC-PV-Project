@@ -20,7 +20,7 @@ from enc_pv_project.model import build_model, init_from, pick_device
 RESULT_FIELDS = [
     "time", "model", "scale", "seed", "epochs", "size",
     "train_images", "val_images", "val_acc", "val_piece_acc", "best_epoch",
-    "dataset", "init",
+    "dataset", "init", "augment", "lr",
 ]  # fmt: skip
 
 
@@ -53,7 +53,7 @@ def _append_result(results: Path, row: dict) -> None:
 
 
 def _class_weights(labels: np.ndarray) -> torch.Tensor:
-    """Inverse-sqrt class frequency (empty squares are ~84% of the crops)."""
+    """Inverse-sqrt class frequency (empty squares are ~70% of the ChessReD crops)."""
     counts = np.bincount(labels, minlength=NUM_CLASSES).clip(min=1)
     w = 1.0 / np.sqrt(counts)
     return torch.tensor(w / w.mean(), dtype=torch.float32)
@@ -83,22 +83,25 @@ def train(
     lr: float = 2e-3,
     out_dir: Path = Path("runs"),
     init: Path | None = None,
+    augment: str = "basic",
 ) -> dict:
     """Train one model at one crop scale; returns the best validation metrics.
 
     The best epoch is chosen by piece-square accuracy (plain accuracy is dominated by
     empty squares). Writes `runs/<dataset>_<model>_s<scale>_seed<seed>.pt` and appends a
     row to `runs/results.csv`. Each batch holds `batch_images` photos (64 crops each).
-    `init` starts from the weights of an earlier checkpoint (fine-tuning); the run's
-    files then end in `_ft`.
+    `augment` is the training augmentation level ("basic" or "full", see `augment.py`);
+    "full" adds `_augfull` to the run's file names. `init` starts from the weights of
+    an earlier checkpoint (fine-tuning); the names then end in `_ft`.
     """
     _seed_everything(seed)
     device = pick_device()
     train_names, val_names = split_names(config)
-    train_ds = SquareDataset(config, train_names, scale, size, augment=True)
-    val_ds = SquareDataset(config, val_names, scale, size, augment=False)
+    train_ds = SquareDataset(config, train_names, scale, size, augment=augment)
+    val_ds = SquareDataset(config, val_names, scale, size)
     print(
-        f"{model_name} scale={scale} seed={seed} device={device} | "
+        f"{model_name} scale={scale} seed={seed} augment={augment} lr={lr:g} "
+        f"device={device} | "
         f"{len(train_ds)} train / {len(val_ds)} val images, "
         f"{len(train_ds.labels)} / {len(val_ds.labels)} crops"
     )
@@ -118,6 +121,8 @@ def train(
 
     out_dir.mkdir(parents=True, exist_ok=True)
     tag = f"{config.image_dir.name}_{model_name}_s{scale:g}_seed{seed}"
+    if augment != "basic":
+        tag += f"_aug{augment}"
     if init is not None:
         tag += "_ft"
     best = {"piece_acc": -1.0, "acc": 0.0, "epoch": 0}
@@ -153,6 +158,8 @@ def train(
                     "state_dict": model.state_dict(),
                     "scale": scale,
                     "size": size,
+                    "augment": augment,
+                    "lr": lr,
                 },
                 out_dir / f"{tag}.pt",
             )
@@ -171,6 +178,8 @@ def train(
         "best_epoch": best["epoch"],
         "dataset": config.image_dir.name,
         "init": init.name if init is not None else "",
+        "augment": augment,
+        "lr": lr,
     }
     _append_result(out_dir / "results.csv", row)
     return {**row, "confusion": best["confusion"], "history": history, "tag": tag}

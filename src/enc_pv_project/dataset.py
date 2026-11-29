@@ -24,11 +24,11 @@ import torch
 from torch.utils.data import Dataset
 from tqdm import tqdm
 
+from enc_pv_project.augment import check_level, geometric, photometric, window
 from enc_pv_project.board import detect_board
 from enc_pv_project.classes import board_to_grid
-from enc_pv_project.squares import MAX_SCALE, SQUARE, slice_squares, warp_padded
+from enc_pv_project.squares import MAX_SCALE, slice_squares, warp_padded
 
-JITTER_SCALE = 0.2  # extra window cut around each crop so it can be shifted
 BOARD_DIR = "boards"  # cache of warped boards, <image_dir>/boards/<photo name>
 
 # ImageNet statistics, so the same inputs also suit the pretrained ResNet.
@@ -85,12 +85,13 @@ def get_config(
 
 
 def crops_to_tensor(
-    crops: np.ndarray, size: int, augment: bool = False
+    crops: np.ndarray | list[np.ndarray], size: int, augment: str | None = None
 ) -> torch.Tensor:
-    """(N, h, w, 3) BGR crops -> normalised (N, 3, size, size) tensor.
+    """BGR crops (N of any square size) -> normalised (N, 3, size, size) tensor.
 
     Shared by training and `predict`, so both see identically preprocessed crops.
-    `augment` jitters brightness/contrast per crop (training only).
+    `augment` ("basic"/"full", training only) applies `augment.photometric`; the
+    crops must then come from one photograph, which shares one colour change.
     """
     x = (
         np.stack(
@@ -99,9 +100,7 @@ def crops_to_tensor(
         / 255.0
     )
     if augment:
-        shape = (len(x), 1, 1, 1)
-        x = x * np.random.uniform(0.7, 1.3, shape) + np.random.uniform(-0.1, 0.1, shape)
-        x = np.clip(x, 0.0, 1.0)
+        x = photometric(x, augment)
     x = (x[..., ::-1] - _MEAN) / _STD  # BGR -> RGB, normalise
     return torch.from_numpy(np.ascontiguousarray(x.transpose(0, 3, 1, 2), np.float32))
 
@@ -200,9 +199,9 @@ def default_test_split(config: DatasetConfig) -> str:
 class SquareDataset(Dataset):
     """One item per photo: its 64 square crops (64, 3, S, S) and labels (64,).
 
-    Crops are cut at `scale` x square size from the cached warped board. Train mode
-    (`augment=True`) shifts each crop window by a few pixels and jitters
-    brightness/contrast; eval mode takes the centred crop unchanged.
+    Crops are cut at `scale` x square size from the cached warped board. With
+    `augment` ("basic" or "full", see `augment.py`) they are randomly transformed for
+    training; with None the centred crop is taken unchanged.
     """
 
     def __init__(
@@ -211,10 +210,11 @@ class SquareDataset(Dataset):
         names: list[str],
         scale: float,
         size: int = 64,
-        augment: bool = False,
+        augment: str | None = None,
     ) -> None:
         if not 1.0 <= scale <= MAX_SCALE:
             raise ValueError(f"scale must be between 1 and {MAX_SCALE}, got {scale}")
+        check_level(augment)
         self.config, self.size, self.augment = config, size, augment
         annotations = json.loads(config.annotations.read_text("utf-8"))
         grids = load_grids(config, names)
@@ -229,9 +229,7 @@ class SquareDataset(Dataset):
         )
 
         # Cut a slightly larger window than needed so the crop can be shifted inside it.
-        self.big_scale = min(scale + JITTER_SCALE, MAX_SCALE)
-        self.side = round(SQUARE * scale)
-        self.margin = (round(SQUARE * self.big_scale) - self.side) // 2  # max shift, px
+        self.big_scale, self.side, self.margin = window(scale)
 
     def __len__(self) -> int:
         return len(self.items)
@@ -239,25 +237,12 @@ class SquareDataset(Dataset):
     def __getitem__(self, i: int) -> tuple[torch.Tensor, torch.Tensor]:
         name, grid = self.items[i]
         tiles = slice_squares(load_board(self.config, name, grid), self.big_scale)
-        # The centred crop starts `margin` px into the larger window; training moves it.
-        offsets = np.full((64, 2), self.margin)
+        tiles = tiles.reshape(64, *tiles.shape[2:])
         if self.augment:
-            offsets += np.random.randint(-self.margin, self.margin + 1, (64, 2))
-        crops = np.stack(
-            [
-                tile[y : y + self.side, x : x + self.side]
-                for tile, (y, x) in zip(
-                    tiles.reshape(64, *tiles.shape[2:]), offsets, strict=True
-                )
-            ]
-        )
-        if self.augment:
-            # Random quarter turns: at inference the board can face any way (the grid
-            # starts at an arbitrary corner), so crops must not depend on it.
-            turns = np.random.randint(0, 4, 64)
-            crops = np.stack(
-                [np.rot90(c, k) for c, k in zip(crops, turns, strict=True)]
-            )
+            crops = geometric(tiles, self.side, self.margin, self.augment)
+        else:  # the centred crop starts `margin` px into the larger window
+            m = self.margin
+            crops = tiles[:, m : m + self.side, m : m + self.side]
         return (
             crops_to_tensor(crops, self.size, self.augment),
             torch.from_numpy(self.labels[i * 64 : (i + 1) * 64]),

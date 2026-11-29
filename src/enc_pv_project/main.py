@@ -27,6 +27,11 @@ class Dataset(StrEnum):
     chessred = "chessred"  # data/tmasouris
 
 
+class Augment(StrEnum):
+    basic = "basic"  # shift, quarter turn, brightness/contrast
+    full = "full"  # basic + flip, zoom, blur, noise, colour (see augment.py)
+
+
 class Subset(StrEnum):
     two_k = "2k"  # ChessReD2K, the dataset's ~2k photo subset
     full = "full"  # all 10.8k photos; only the 2k subset has piece boxes
@@ -55,6 +60,7 @@ InitOpt = Annotated[
     typer.Option(help="start from this checkpoint's weights (fine-tuning)"),
 ]
 ScaleOpt = Annotated[float, typer.Option(help="crop side / square side")]
+LrOpt = Annotated[float, typer.Option(help="peak learning rate (fine-tuning: 5e-4)")]
 
 DEFAULT_RUNS = Path("runs")
 
@@ -92,6 +98,10 @@ def train(
     seed: int = 0,
     size: SizeOpt = 64,
     batch_images: BatchOpt = 4,
+    augment: Annotated[
+        Augment, typer.Option(help="training augmentation level")
+    ] = Augment.basic,
+    lr: LrOpt = 2e-3,
     rotations: RotOpt = None,
     init: InitOpt = None,
     runs: RunsOpt = DEFAULT_RUNS,
@@ -103,7 +113,17 @@ def train(
 
     config = get_config(dataset.value, data, rotations)
     res = run_training(
-        config, model, scale, epochs, seed, size, batch_images, out_dir=runs, init=init
+        config,
+        model,
+        scale,
+        epochs,
+        seed,
+        size,
+        batch_images,
+        lr=lr,
+        out_dir=runs,
+        init=init,
+        augment=augment.value,
     )
     plot_curves(res["history"], runs / f"{res['tag']}_curves.png")
     plot_confusion(res["confusion"], runs / f"{res['tag']}_confusion.png")
@@ -125,11 +145,16 @@ def sweep(
     epochs: EpochsOpt = 30,
     size: SizeOpt = 64,
     batch_images: BatchOpt = 4,
+    augment: Annotated[
+        list[Augment],
+        typer.Option(help="repeat to compare levels: --augment basic --augment full"),
+    ] = [Augment.basic],  # noqa: B006
+    lr: LrOpt = 2e-3,
     rotations: RotOpt = None,
     init: InitOpt = None,
     runs: RunsOpt = DEFAULT_RUNS,
 ) -> None:
-    """Train once per scale (and seed) with everything else fixed, then compare."""
+    """Train once per augmentation level x scale x seed, then compare on validation."""
     from enc_pv_project.dataset import get_config
     from enc_pv_project.plots import plot_sweep
     from enc_pv_project.train import train as run_training
@@ -137,20 +162,35 @@ def sweep(
     config = get_config(dataset.value, data, rotations)
     rows = [
         run_training(
-            config, model, scale, epochs, seed, size, batch_images, runs, init=init
+            config,
+            model,
+            scale,
+            epochs,
+            seed,
+            size,
+            batch_images,
+            lr=lr,
+            out_dir=runs,
+            init=init,
+            augment=level.value,
         )
+        for level in augment
         for scale in scales
         for seed in range(seeds)
     ]
 
-    print("\nscale   piece acc          all-squares acc")
-    for scale in scales:
-        piece = [r["val_piece_acc"] for r in rows if r["scale"] == scale]
-        overall = [r["val_acc"] for r in rows if r["scale"] == scale]
-        print(
-            f"{scale:<7g} {mean(piece):.3f} +/- {pstdev(piece):.3f}    "
-            f"{mean(overall):.3f} +/- {pstdev(overall):.3f}"
-        )
+    print("\naugment  scale   piece acc          all-squares acc")
+    for level in augment:
+        for scale in scales:
+            runs_here = [
+                r for r in rows if r["augment"] == level and r["scale"] == scale
+            ]
+            piece = [r["val_piece_acc"] for r in runs_here]
+            overall = [r["val_acc"] for r in runs_here]
+            print(
+                f"{level:<8} {scale:<7g} {mean(piece):.3f} +/- {pstdev(piece):.3f}    "
+                f"{mean(overall):.3f} +/- {pstdev(overall):.3f}"
+            )
     plot_path = runs / f"sweep_{config.image_dir.name}_{model}.png"
     plot_sweep(rows, plot_path)
     print(f"plot: {plot_path}")
@@ -216,6 +256,10 @@ def test(
 def visualize(
     photos: Annotated[list[Path], typer.Argument(help="Photos of chessboards")],
     scale: ScaleOpt = 1.2,
+    augment: Annotated[
+        Augment | None,
+        typer.Option(help="also write the crops as one training step would see them"),
+    ] = None,
     out: Annotated[Path, typer.Option(help="output folder")] = Path("runs/visualize"),
     show: Annotated[
         bool, typer.Option(help="also open windows (any key: next)")
@@ -226,9 +270,10 @@ def visualize(
 
     from enc_pv_project.visualize import visualize_photo
 
+    level = augment.value if augment is not None else None
     for photo in photos:
         try:
-            images = visualize_photo(photo, out, scale)
+            images = visualize_photo(photo, out, scale, level)
         except ValueError as err:
             typer.echo(f"error: {err}", err=True)
             continue

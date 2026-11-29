@@ -80,4 +80,36 @@ The classes are strongly imbalanced, so the cross-entropy loss weights class $c$
 w_c = \frac{13\, n_c^{-1/2}}{\sum_{j=1}^{13} n_j^{-1/2}},
 ```
 
-where $n_c$ is the number of training crops of the class. Full inverse-frequency weighting would make one queen crop worth more than a hundred empty squares and destabilises training. Training uses AdamW [@loshchilov2019] (weight decay $10^{-4}$) and a one-cycle learning-rate schedule [@smith2019] with a peak of $2\cdot10^{-3}$ for 30 epochs; a batch holds all 64 crops of four photographs, and the epoch with the highest validation accuracy on occupied squares is kept. Each training crop is shifted by up to ±10 px to simulate grid errors, its brightness and contrast are changed by a gain in $[0.7, 1.3]$ and an offset in $[-0.1, 0.1]$, and it is rotated by a random multiple of 90°, because at inference crops are cut before $k$ is known.
+where $n_c$ is the number of training crops of the class. Full inverse-frequency weighting would make one queen crop worth more than a hundred empty squares and destabilises training. Training uses AdamW [@loshchilov2019] (weight decay $10^{-4}$) and a one-cycle learning-rate schedule [@smith2019] with a peak of $2\cdot10^{-3}$ for 30 epochs, or $5\cdot10^{-4}$ for 15 epochs when a trained model is fine-tuned; a batch holds all 64 crops of four photographs, and the epoch with the highest validation accuracy on occupied squares is kept.
+
+## Data augmentation
+
+Augmentation should reproduce variation that test photographs contain and training photographs lack, without changing the class. Two levels are compared ({numref}`tbl-augmentation`). The *basic* level models the pipeline's own errors: the grid is never exact, so each crop is shifted by up to a tenth of a square, and illumination varies within and between photographs, so brightness and contrast are changed. Each crop is also rotated by a random multiple of 90°, because at inference the crops are cut before $k$ is known and a piece may lean in any of four directions.
+
+The *full* level adds variation between cameras and chess sets. A horizontal flip together with the quarter turns produces all eight symmetries of the square and leaves the class unchanged, since pieces are mirror-symmetric and a knight is seen facing either way. Scaling the window by ±10 % models different piece sizes and errors in the size of the grid; blur and noise model defocus, motion and sensor noise in poor light.
+
+Colour needs care, because it determines half of the label. The colour change is drawn once per photograph and applied to all of its crops, as a different set under a different light would be. It rotates the hue, scales the saturation and multiplies the channels by gains of unit mean. Hue and saturation are changed in the HSV representation, which keeps the value $V = \max(R, G, B)$, so the difference in lightness between the two sides survives while the set takes another colour ({numref}`fig-augmentation`). A set whose sides differ in hue but not in lightness cannot be learned this way: a crop is classified in isolation, and such a set would need a colour reference taken from the whole board.
+
+:::{table} Augmentation of the training crops. Intensities are in $[0, 1]$; blur is measured at the 64 × 64 px input.
+:label: tbl-augmentation
+
+| Transformation | Range | Drawn per | Level | Models |
+|---|---|---|---|---|
+| Shift | ±10 px (0.1 square) | crop | basic | grid error |
+| Rotation | multiple of 90° | crop | basic | unknown orientation $k$ |
+| Gain, offset | $[0.7, 1.3]$, $[-0.1, 0.1]$ | crop | basic | illumination |
+| Horizontal flip | probability 0.5 | crop | full | viewpoint |
+| Scale of window | $[0.9, 1.1]$ | crop | full | piece and grid size |
+| Gaussian blur | probability 0.5, $\sigma \in [0.3, 1.2]$ px | crop | full | defocus, motion |
+| Gaussian noise | $\sigma \in [0, 0.04]$ | crop | full | sensor noise |
+| Hue rotation | ±180° | photograph | full | colour of set and board |
+| Saturation | factor $[0.6, 1.4]$ | photograph | full | colour of set and board |
+| Channel gains | $[0.85, 1.15]$, mean 1 | photograph | full | colour of the light |
+:::
+
+:::{figure} figures/augmentation.jpg
+:label: fig-augmentation
+:width: 100%
+
+Crops of a ChessReD photograph at $s = 1.2$ (left) and the same crops after one draw of the full augmentation at the network input size (right). The cream pieces have turned violet; the light and dark sides remain distinct.
+:::

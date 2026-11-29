@@ -3,7 +3,7 @@
 
 ## Protocol and metrics
 
-The classifier was trained once per dataset with the settings of {ref}`method` (crop scale $s = 1.2$, small CNN, fixed seed) on a single machine with an Intel Arc GPU, which limited the number of experiments. On ChessReD2K the official training split was used without the 52 photographs rejected during preparation (1,390 remain), and the epoch was selected on the validation split (321 of 330 photographs). The custom model uses the random 53/22 split.
+The results in this and the next section are for the reference configuration of {ref}`method` (crop scale $s = 1.2$, small CNN, basic augmentation, fixed seed), trained on a single machine with an Intel Arc GPU, which limited the number of experiments. On ChessReD2K the official training split was used without the 52 photographs rejected during preparation (1,390 remain), and the epoch was selected on the validation split (321 of 330 photographs). The custom model uses the random 53/22 split.
 
 *Validation* measures the classifier alone on crops from the cached, correctly oriented boards. *Testing* runs the complete system on photographs never used for training or model selection: the board is detected from scratch, the orientation is estimated automatically for ChessReD and fixed for the custom set, and the predicted position is compared with the annotation. For ChessReD this is the official ChessReD2K test split (306 photographs), including those rejected during preparation, since a deployed system cannot reject them; the custom set has no test split, so its validation photographs are used.
 
@@ -64,4 +64,32 @@ Confusion matrix of the complete system on the ChessReD2K test split (rows: anno
 
 On the custom set the board was found and correctly oriented in all 22 photographs, and the whole-system results equal the validation results of the same model: the classifier is the only source of error.
 
-The implementation also supports a comparison of crop scales, the ResNet-18 classifier and fine-tuning of the ChessReD model on the custom photographs. These experiments could not be run within the available computing time and no results are reported for them.
+## Training design
+
+Three choices of the training procedure are compared on the validation splits; the test split is used once, for the configuration selected there. On the custom set every configuration is trained with three seeds and the mean and standard deviation are reported; on ChessReD one run per configuration was affordable. The metric is piece-square accuracy.
+
+**Augmentation and fine-tuning.** If the full augmentation helps, it should help most where training and test data differ: on the small custom set, and when a model trained on ChessReD is applied without retraining to the custom photographs, which show another set, board and viewpoint. The same table compares training the custom model from random weights with fine-tuning the ChessReD model (full augmentation, $s = 1.2$), which tests how much of the type recognition learned from 1,390 photographs transfers to another set ({numref}`tbl-augmentation-results`).
+
+:::{table} Validation piece-square accuracy for the two augmentation levels (custom set: mean ± standard deviation over three seeds).
+:label: tbl-augmentation-results
+
+| Training data | Initialisation | Evaluated on | Basic | Full |
+|---|---|---|---|---|
+| ChessReD2K | random | ChessReD2K | pending | pending |
+| ChessReD2K | random | custom (no custom training) | pending | pending |
+| custom | random | custom | pending | pending |
+| custom | ChessReD model | custom | pending | pending |
+:::
+
+**Crop scale.** The scale $s$ trades the part of the own piece inside the window against clutter from neighbouring squares ({numref}`fig-rectification`). On the oblique ChessReD views pieces lean into the squares behind them, so an optimum above $s = 1$ is expected there and a weaker dependence on the custom set, photographed from above. The values $s \in \{1.0, 1.2, 1.5, 1.8\}$ are compared ({numref}`tbl-scale`); the largest leaves room for the shift within the 50 px margin. With the full augmentation the window varies by ±10 % around the nominal scale.
+
+:::{table} Validation piece-square accuracy against crop scale (custom set: mean ± standard deviation over three seeds).
+:label: tbl-scale
+
+| Crop scale $s$ | ChessReD2K, full | Custom, basic | Custom, full |
+|---|---|---|---|
+| 1.0 | pending | pending | pending |
+| 1.2 | pending | pending | pending |
+| 1.5 | pending | pending | pending |
+| 1.8 | pending | pending | pending |
+:::

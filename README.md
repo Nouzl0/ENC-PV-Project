@@ -36,20 +36,38 @@ deleted if the board detector changes.
 | Command | What it does |
 |---|---|
 | `prepare-chessred [--subset 2k\|full]` | ChessReD -> photo/FEN table, official splits, detected and oriented grids. Only the 2,078 ChessReD2K photos have the piece boxes needed for orientation. |
-| `train --dataset custom\|chessred [--scale --model cnn\|resnet18 --epochs --batch-images --init]` | Train one classifier; writes `runs/<dataset>_<model>_s<scale>_seed<seed>.pt`, curves, confusion matrix and a row in `runs/results.csv`. `--init` fine-tunes from an earlier checkpoint. |
-| `sweep --scales 1.0 --scales 1.2 ... [--seeds N]` | One training run per crop scale (and seed), comparison table and plot. |
+| `train --dataset custom\|chessred [--scale --augment basic\|full --lr --epochs --init --model cnn\|resnet18 --seed --batch-images]` | Train one classifier; writes `runs/<dataset>_<model>_s<scale>_seed<seed>[_augfull][_ft].pt`, curves, confusion matrix and a row in `runs/results.csv`. `--init` fine-tunes from an earlier checkpoint. |
+| `sweep --scales 1.0 --scales 1.2 ... [--augment basic --augment full] [--seeds N]` | One training run per augmentation level x crop scale x seed, comparison table and plot. |
 | `predict PHOTO --checkpoint CKPT [--dataset] [--rotations] [--svg out.svg]` | Photo -> FEN. Orientation: fixed for custom, automatic for chessred. |
 | `test --checkpoint CKPT [--dataset] [--split] [--out]` | Whole-system accuracy (detection + orientation + classification) on the held-out split: ChessReD test split, custom validation split. |
-| `visualize PHOTO... [--scale] [--out] [--show]` | Debug images: Hough segments, board quad, grid, rectified board, the 64 crops. |
+| `visualize PHOTO... [--scale] [--augment basic\|full] [--out] [--show]` | Debug images: Hough segments, board quad, grid, rectified board, the 64 crops; with `--augment` also the crops as a training step sees them. |
 
-## Reproducing the reported numbers
+Augmentation levels (`src/enc_pv_project/augment.py`): `basic` = shift, quarter turn,
+brightness/contrast; `full` = basic + flip, zoom, blur, noise and a per-photo colour
+change (hue, saturation, tint) that keeps light pieces light and dark pieces dark.
+
+## Experiments of the report
+
+Only the square classifier is trained; the board detector has no trained parameters.
+Run from the project root, in this order (A is the expensive part):
 
 ```
+# A. ChessReD: augmentation at s = 1.2, crop-scale sweep with full augmentation
 uv run enc-pv-project prepare-chessred --subset 2k
-uv run enc-pv-project train --dataset chessred --scale 1.2
-uv run enc-pv-project test  --dataset chessred --checkpoint runs/tmasouris_cnn_s1.2_seed0.pt --out runs/test_chessred
-uv run enc-pv-project train --dataset custom --scale 1.2
-uv run enc-pv-project test  --dataset custom --checkpoint runs/project_cnn_s1.2_seed0.pt --out runs/test_custom
+uv run enc-pv-project train --dataset chessred --scale 1.2 --augment basic
+uv run enc-pv-project sweep --dataset chessred --scales 1.2 --scales 1.0 --scales 1.5 --scales 1.8 --augment full
+
+# B. custom from scratch: 4 scales x 2 levels x 3 seeds
+uv run enc-pv-project sweep --dataset custom --scales 1.0 --scales 1.2 --scales 1.5 --scales 1.8 --augment basic --augment full --seeds 3
+
+# C. custom fine-tuned from the ChessReD model
+uv run enc-pv-project sweep --dataset custom --scales 1.2 --augment basic --augment full --seeds 3 --init runs/tmasouris_cnn_s1.2_seed0_augfull.pt --lr 5e-4 --epochs 15
+
+# D. whole-system tests (inference only)
+uv run enc-pv-project test --dataset custom --checkpoint runs/tmasouris_cnn_s1.2_seed0.pt --out runs/xdomain_basic
+uv run enc-pv-project test --dataset custom --checkpoint runs/tmasouris_cnn_s1.2_seed0_augfull.pt --out runs/xdomain_full
+uv run enc-pv-project test --dataset chessred --checkpoint runs/<best ChessReD run on validation>.pt --out runs/test_chessred
+uv run enc-pv-project test --dataset custom --checkpoint runs/project_cnn_s1.2_seed0_augfull_ft.pt --out runs/test_custom_ft
 ```
 
 `uv run python -m enc_pv_project ...` is equivalent to `uv run enc-pv-project ...`.
