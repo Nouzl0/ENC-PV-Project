@@ -25,13 +25,6 @@ build-backend = "uv_build"
 # PyTorch with Intel XPU (Arc GPU) support. The index is deliberately not `explicit`:
 # torch also needs `triton-xpu`, which only exists on this index. For a CPU-only
 # machine use https://download.pytorch.org/whl/cpu instead.
-[tool.uv.sources]
-torch = { index = "pytorch-xpu" }
-torchvision = { index = "pytorch-xpu" }
-
-[[tool.uv.index]]
-name = "pytorch-xpu"
-url = "https://download.pytorch.org/whl/xpu"
 
 [dependency-groups]
 dev = [
