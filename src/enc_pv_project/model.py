@@ -70,7 +70,9 @@ def init_from(model: nn.Module, model_name: str, checkpoint: Path) -> None:
 
 
 def pick_device() -> torch.device:
-    """Intel GPU (xpu) if this PyTorch build has it, else CPU."""
+    """Intel GPU (xpu) or Apple GPU (mps) if this PyTorch build has it, else CPU."""
     if hasattr(torch, "xpu") and torch.xpu.is_available():
         return torch.device("xpu")
+    if torch.backends.mps.is_available():
+        return torch.device("mps")
     return torch.device("cpu")

@@ -22,16 +22,29 @@ enc-pv-project = "enc_pv_project:main"
 requires = ["uv_build>=0.13.1,<0.14.0"]
 build-backend = "uv_build"
 
-# PyTorch with Intel XPU (Arc GPU) support. The index is deliberately not `explicit`:
-# torch also needs `triton-xpu`, which only exists on this index. For a CPU-only
-# machine use https://download.pytorch.org/whl/cpu instead.
+# PyTorch per platform:
+# - Linux/Windows: Intel XPU (Arc GPU) build. That index is deliberately not
+#   `explicit`: torch also needs `triton-xpu`, which only exists there.
+# - macOS: the CPU index (its macOS arm64 wheels include the Apple GPU / MPS backend).
+# For a CPU-only Linux/Windows machine point the XPU entries at the CPU index.
 [tool.uv.sources]
-torch = { index = "pytorch-xpu" }
-torchvision = { index = "pytorch-xpu" }
+torch = [
+    { index = "pytorch-xpu", marker = "sys_platform != 'darwin'" },
+    { index = "pytorch-cpu", marker = "sys_platform == 'darwin'" },
+]
+torchvision = [
+    { index = "pytorch-xpu", marker = "sys_platform != 'darwin'" },
+    { index = "pytorch-cpu", marker = "sys_platform == 'darwin'" },
+]
 
 [[tool.uv.index]]
 name = "pytorch-xpu"
 url = "https://download.pytorch.org/whl/xpu"
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
 
 [dependency-groups]
 dev = [

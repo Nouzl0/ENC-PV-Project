@@ -13,9 +13,11 @@ uv sync
 uv run enc-pv-project --help
 ```
 
-PyTorch is installed from the Intel XPU index (Arc GPUs); on other machines change
-the index URL in `pyproject.toml` to `https://download.pytorch.org/whl/cpu`.
-Training runs on the CPU too (slower). Behind a TLS-inspecting proxy add
+PyTorch is installed per platform: on Linux/Windows from the Intel XPU index (Arc
+GPUs), on macOS from the CPU index, whose Apple Silicon wheels train on the Apple GPU
+(MPS). On a Linux/Windows machine without an Arc GPU point the `pytorch-xpu` entries
+in `pyproject.toml` at `https://download.pytorch.org/whl/cpu`. The device is picked
+automatically (xpu, then mps, then CPU); training runs on the CPU too (slower). Behind a TLS-inspecting proxy add
 `--system-certs` to `uv` commands.
 
 ## Data
