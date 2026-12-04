@@ -229,7 +229,10 @@ def test(
     data: DataOpt = None,
     split: Annotated[
         str | None,
-        typer.Option(help="train, val or test; default: test (chessred), val (custom)"),
+        typer.Option(
+            help="train, val or test; default: test (custom: the held-out photos in "
+            "data/project/test, val if there are none)"
+        ),
     ] = None,
     rotations: RotOpt = None,
     out: Annotated[Path, typer.Option(help="output folder")] = Path("runs/test"),
@@ -240,8 +243,7 @@ def test(
 
     config = get_config(dataset.value, data)
     split = split or default_test_split(config)
-    rotation = config.inference_rotations(rotations)
-    res = evaluate(config, checkpoint, rotation, out, split)
+    res = evaluate(config, checkpoint, rotations, out, split)
     print(
         f"\nimages:               {res['images']} ({res['no_board']} without a board)"
     )

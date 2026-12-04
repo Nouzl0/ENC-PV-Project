@@ -5,7 +5,9 @@ grid cache `grids.json` (photo -> 4 board corners). Board detection and the pers
 warp are slow and do not depend on the crop scale, so both are cached (`grids.json`,
 `boards/`). Building a dataset for another `scale` only re-slices the cached boards.
 
-    custom    data/project    grids detected on first use, random 70/30 split
+    custom    data/project    grids detected on first use, random 70/30 train/val split
+                              of the snake photos; held-out test photos of game
+                              positions in data/project/test
     chessred  data/tmasouris  prepared by `prepare-chessred` (grids stored in standard
                               orientation, official splits)
 """
@@ -30,6 +32,11 @@ from enc_pv_project.classes import board_to_grid
 from enc_pv_project.squares import MAX_SCALE, slice_squares, warp_padded
 
 BOARD_DIR = "boards"  # cache of warped boards, <image_dir>/boards/<photo name>
+# Held-out test photos of a dataset without a splits file (custom): <image_dir>/test
+# with its own annotations.json (photo -> FEN) and optional rotations.json
+# (photo -> rotation, for photos taken from another side than the dataset's default).
+# They are never trained on and never used to pick a model, only scored by `test`.
+TEST_DIR = "test"
 
 # ImageNet statistics, so the same inputs also suit the pretrained ResNet.
 _MEAN = np.array([0.485, 0.456, 0.406], np.float32)
@@ -166,24 +173,55 @@ def load_board(config: DatasetConfig, name: str, grid: np.ndarray) -> np.ndarray
     return board
 
 
-def load_split(config: DatasetConfig, split: str) -> list[str]:
-    """Photos of one split, always by photo, never by crop.
+def _test_file(config: DatasetConfig, name: str) -> Path:
+    return config.image_dir / TEST_DIR / name
+
+
+def split_annotations(config: DatasetConfig, split: str) -> dict[str, str]:
+    """Photo -> FEN for the photos of one split; names are relative to `image_dir`.
 
     With a splits file (ChessReD): its "train", "val" or "test" list. Without one
-    (custom set): a seeded random split into "train" (70%) and "val" (30%).
+    (custom set): a seeded random split of the annotated photos into "train" (70%)
+    and "val" (30%), and "test" = the held-out photos in `<image_dir>/test`.
+    Splits are always by photo, never by crop.
     """
     annotated = json.loads(config.annotations.read_text("utf-8"))
     if config.splits is not None:
         if not config.splits.exists():
             raise ValueError(f"{config.splits} missing (run prepare-chessred)")
         names = json.loads(config.splits.read_text("utf-8"))[split]
-        return sorted(n for n in names if n in annotated)
+        return {n: annotated[n] for n in sorted(names) if n in annotated}
+    if split == "test":
+        test_file = _test_file(config, "annotations.json")
+        if not test_file.exists():
+            raise ValueError(f"{test_file} missing: no held-out test photos")
+        test = json.loads(test_file.read_text("utf-8"))
+        return {f"{TEST_DIR}/{n}": fen for n, fen in test.items()}
     if split not in ("train", "val"):
-        raise ValueError(f"{config.image_dir} only has a random train/val split")
+        raise ValueError(f"unknown split {split!r}, expected train, val or test")
     names = sorted(annotated)
     random.Random(config.seed).shuffle(names)
     n_val = round(len(names) * config.val_fraction)
-    return sorted(names[n_val:] if split == "train" else names[:n_val])
+    chosen = names[n_val:] if split == "train" else names[:n_val]
+    return {n: annotated[n] for n in sorted(chosen)}
+
+
+def load_split(config: DatasetConfig, split: str) -> list[str]:
+    """Photos of one split (see `split_annotations`), sorted."""
+    return sorted(split_annotations(config, split))
+
+
+def photo_rotations(config: DatasetConfig, split: str) -> dict[str, int]:
+    """Per-photo rotations of a split, overriding the dataset's default.
+
+    Only the custom test photos have them (`<image_dir>/test/rotations.json`); names
+    are relative to `image_dir`, like in `split_annotations`.
+    """
+    rot_file = _test_file(config, "rotations.json")
+    if config.splits is not None or split != "test" or not rot_file.exists():
+        return {}
+    rotations = json.loads(rot_file.read_text("utf-8"))
+    return {f"{TEST_DIR}/{n}": int(k) for n, k in rotations.items()}
 
 
 def split_names(config: DatasetConfig) -> tuple[list[str], list[str]]:
@@ -192,8 +230,12 @@ def split_names(config: DatasetConfig) -> tuple[list[str], list[str]]:
 
 
 def default_test_split(config: DatasetConfig) -> str:
-    """Photos `test` should score: the official test split, else validation."""
-    return "test" if config.splits is not None else "val"
+    """Photos `test` should score: the held-out test split if there is one, else
+    validation (which is also used to pick the model, so it scores optimistically)."""
+    has_test = (
+        config.splits is not None or _test_file(config, "annotations.json").exists()
+    )
+    return "test" if has_test else "val"
 
 
 class SquareDataset(Dataset):

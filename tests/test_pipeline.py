@@ -26,11 +26,14 @@ from enc_pv_project.classes import (
     grid_to_board,
 )
 from enc_pv_project.dataset import (
+    TEST_DIR,
     crops_to_tensor,
     default_test_split,
     get_config,
     labels_in_image_order,
     load_split,
+    photo_rotations,
+    split_annotations,
 )
 from enc_pv_project.main import app
 from enc_pv_project.model import SmallCNN, build_model, init_from
@@ -191,6 +194,31 @@ def test_custom_split_is_by_photo_and_complete():
     assert not set(train) & set(val)
     assert len(train) + len(val) == 75
     assert len(val) == round(75 * config.val_fraction)
+    with pytest.raises(ValueError):
+        load_split(config, "holdout")
+
+
+def test_custom_test_photos_are_held_out_and_valid():
+    config = get_config("custom", ROOT / "data" / "project")
+    assert default_test_split(config) == "test"
+    test = split_annotations(config, "test")
+    assert len(test) == 15
+    assert all(name.startswith(f"{TEST_DIR}/") for name in test)
+    assert not set(test) & set(load_split(config, "train") + load_split(config, "val"))
+    for fen in test.values():
+        board = chess.Board(None)
+        board.set_board_fen(fen)
+        assert len(board.pieces(chess.KING, chess.WHITE)) == 1
+        assert len(board.pieces(chess.KING, chess.BLACK)) == 1
+    rotations = photo_rotations(config, "test")
+    assert set(rotations) == set(test)
+    assert set(rotations.values()) <= {0, 1, 2, 3}
+    assert photo_rotations(config, "val") == {}
+
+
+def test_custom_without_test_photos_falls_back_to_val(tmp_path):
+    (tmp_path / "annotations.json").write_text('{"1.jpeg": "8/8/8/8/8/8/8/8"}')
+    config = get_config("custom", tmp_path)
     assert default_test_split(config) == "val"
     with pytest.raises(ValueError):
         load_split(config, "test")

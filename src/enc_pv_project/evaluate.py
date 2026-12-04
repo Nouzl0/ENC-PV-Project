@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import csv
-import json
 from pathlib import Path
 
 import chess
@@ -12,7 +11,7 @@ import numpy as np
 from tqdm import tqdm
 
 from enc_pv_project.classes import NUM_CLASSES, accuracies, board_to_grid
-from enc_pv_project.dataset import DatasetConfig, load_split
+from enc_pv_project.dataset import DatasetConfig, photo_rotations, split_annotations
 from enc_pv_project.plots import plot_confusion
 from enc_pv_project.predict import load_classifier, predict_photo
 
@@ -28,14 +27,16 @@ def evaluate(
 ) -> dict[str, float]:
     """Run the full pipeline on the photos of a dataset and compare with the true FENs.
 
-    Photos are the dataset's `split` (see `dataset.load_split`).
-    `rotations` None = detect the board orientation automatically.
+    Photos are the dataset's `split` (see `dataset.split_annotations`).
+    `rotations` overrides the board orientation of every photo; None = the photo's
+    own (`dataset.photo_rotations`), else the dataset's default (`inference_rotations`,
+    which may mean "detect automatically").
     Images where no board is found count as an exact-board miss and are left out of the
     square statistics. Writes `results.csv`, `confusion.png` and SVGs of the worst
     predictions (wrong squares in red) to `out_dir`.
     """
-    annotations = json.loads(config.annotations.read_text("utf-8"))
-    annotations = {n: annotations[n] for n in load_split(config, split)}
+    annotations = split_annotations(config, split)
+    per_photo = photo_rotations(config, split)
     classifier = load_classifier(checkpoint)
     out_dir.mkdir(parents=True, exist_ok=True)
 
@@ -44,8 +45,11 @@ def evaluate(
     for name, fen in tqdm(sorted(annotations.items()), desc="Testing", unit="photo"):
         row = {"image": name, "true_fen": fen, "pred_fen": "", "wrong": ""}
         rows.append(row)
+        rotation = rotations
+        if rotation is None:
+            rotation = per_photo.get(name, config.inference_rotations())
         try:
-            pred = predict_photo(config.image_dir / name, classifier, rotations)
+            pred = predict_photo(config.image_dir / name, classifier, rotation)
         except ValueError as err:
             tqdm.write(f"[fail] {err}")
             row["status"] = "no board"
