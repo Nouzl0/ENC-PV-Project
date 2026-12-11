@@ -44,6 +44,8 @@
   // The path to a bibliography file if you want to cite some external works.
   bibliography-file: none,
   bibliography-style: "apa",
+  // Put the last chapter after the references, as an appendix with A.1, A.2 numbering.
+  appendix: false,
   // The paper's content.
   body
 ) = {
@@ -74,16 +76,16 @@
   // Set document metadata.
   set document(title: title, author: authors.map(author => author.name))
 
+  // Page labels of this paper -> chapter titles, so that links like [Method](#method)
+  // jump to the chapter inside the PDF.
   let chapter-headings = (
-    human-handoff: [Předání nezávislým hodnotitelům],
-    evaluation: [Hodnocení: metriky, lidé a nejistota],
-    source-audit: [Kontrola referencí před G1],
-    references: [Příloha C: zdroje a použití AI],
-    supplement: [Doplňkový sběr a výslovně označené AI hodnocení],
-    error-analysis: [Analýza osmi skutečných pilotních úloh],
-    limits: [Limity a platnost výsledků],
-    results: [Výsledky skutečného pilotu],
-    plan: [Plán, role a další kroky],
+    introduction: [Introduction],
+    related-work: [Related work],
+    data: [Data],
+    method: [Method],
+    experiments: [Experiments],
+    discussion: [Discussion],
+    conclusion: [Conclusion],
   )
   // Undo URI escaping and resolve web routes to chapters in this PDF.
   show link: it => context {
@@ -97,7 +99,7 @@
           destination = if matches.len() == 1 {
             matches.first().location()
           } else {
-            "https://github.com/Nouzl0/ENC-AI-Assignment-2/blob/main/docs" + destination + ".md"
+            "https://github.com/Nouzl0/ENC-PV-Project/blob/main/docs" + destination + ".md"
           }
         }
       }
@@ -107,6 +109,12 @@
     })
   }
   show ref: it => [#text(fill: theme)[#it]]
+  // APA joins authors with "and" in running text, "Masouris and van Gemert (2024)", and
+  // with "&" only inside parentheses; the APA style of Typst prints "&" in both.
+  show cite.where(form: "prose"): it => {
+    show "&": "and"
+    it
+  }
 
   set page(
     paper-size,
@@ -134,7 +142,7 @@
           align(left, text(size: 9pt, fill: gray.darken(50%),
               (
                 if(venue != none) {emph(venue)},
-                if(date != none) {date.display("[month repr:long] [day], [year]")}
+                if(date != none) {date.display("[day padding:none] [month repr:long] [year]")}
               ).filter(t => t != none).join(spacer)
           )),
           align(right)[
@@ -151,9 +159,9 @@
 
   // Set the body font.
   if (font-face != none) {
-    set text(font: font-face, size: 10pt, lang: "cs", hyphenate: true)
+    set text(font: font-face, size: 10pt, lang: "en", hyphenate: true)
   } else {
-    set text(size: 10pt, lang: "cs", hyphenate: true)
+    set text(size: 10pt, lang: "en", hyphenate: true)
   }
   // Code blocks: monospace, shaded box with a theme-coloured left rule.
   show raw: set text(font: ("DejaVu Sans Mono", "Consolas", "Liberation Mono", "Courier New"), size: 8pt)
@@ -167,6 +175,11 @@
     breakable: true,
     it,
   )
+
+  // Figures and tables float to the top or bottom of the nearest page with room, as in LaTeX.
+  // A floating figure is never split, so its caption always stays with it, and the text fills
+  // the page instead of leaving a gap before a large figure.
+  set figure(placement: auto)
 
   // Configure equation numbering and spacing.
   set math.equation(numbering: "(1)")
@@ -191,8 +204,9 @@
       #set text(if is-ack { 10pt } else { 12pt })
       #show: smallcaps
       #v(20pt, weak: true)
-      #if it.numbering != none and not is-ack {
-        numbering(heading-numbering, ..levels)
+      #let num = if it.numbering != none and not is-ack { numbering(it.numbering, ..levels) }
+      #if num != none {
+        num
         [.]
         h(7pt, weak: true)
       }
@@ -203,8 +217,9 @@
       #set par(first-line-indent: 0pt)
       #set text(style: "italic")
       #v(10pt, weak: true)
-      #if it.numbering != none {
-        numbering(heading-numbering, ..levels)
+      #let num = if it.numbering != none { numbering(it.numbering, ..levels) }
+      #if num != none {
+        num
         [.]
         h(7pt, weak: true)
       }
@@ -212,8 +227,8 @@
       #v(10pt, weak: true)
     ] else [
       // Third level headings are run-ins too, but different.
-      #if it.level == 3 {
-        numbering(heading-numbering, ..levels)
+      #if it.level == 3 and it.numbering != none {
+        numbering(it.numbering, ..levels)
         [. ]
       }
       _#(it.body):_
@@ -262,10 +277,11 @@
     })
   }
   if affiliations.len() > 0 {
+    linebreak()
     box(inset: (bottom: 10pt), {
       affiliations.map(affiliation => {
         super(affiliation.id)
-        h(1pt)
+        h(2pt)
         affiliation.name
       }).join(", ")
     })
@@ -295,7 +311,7 @@
             }
             return (
               text(size: 7pt, fill: theme, weight: weight, d.title),
-              text(size: 7pt, d.date.display("[month repr:short] [day], [year]"))
+              text(size: 7pt, d.date.display("[day padding:none] [month repr:short] [year]"))
             )
           }).flatten()
         )
@@ -342,20 +358,49 @@ if (abstracts != none and abstracts.len() > 0) {
   }
   v(10pt)
 
-  // Only the title page keeps the 25% side margin; the rest is full width.
+  show par: set par(spacing: 1.5em)
+
+  // MyST joins the chapters with page breaks. The first chapter (the introduction)
+  // goes on the title page, in its narrow column under the abstract; after it the
+  // page breaks once and the rest of the paper is full width. The introduction must
+  // fit on the title page: Typst cannot change the margin in the middle of a page.
+  let kids = if body.has("children") { body.children } else { (body,) }
+  let cuts = range(kids.len()).filter(i => kids.at(i).func() == pagebreak)
+  let first = if cuts.len() == 0 { [] } else { kids.slice(0, cuts.first()).join() }
+  let start = if cuts.len() == 0 { 0 } else { cuts.first() + 1 }
+  // With `appendix`, the last chapter is held back and placed after the references.
+  let has-appendix = appendix and cuts.len() > 1
+  let stop = if has-appendix { cuts.last() } else { kids.len() }
+  let rest = kids.slice(start, stop).join()
+  let appendix-body = if has-appendix { kids.slice(cuts.last() + 1).join() }
+
+  first
   pagebreak()
   set page(margin: auto)
 
-  // MyST inserts a page break between every chapter; flow chapters continuously instead.
-  show pagebreak: it => v(1.5em, weak: true)
-
-  show par: set par(spacing: 1.5em)
-
-  // Display the paper's contents.
-  body
+  {
+    // Later chapter breaks flow continuously instead of starting new pages.
+    show pagebreak: it => v(1.5em, weak: true)
+    // Display the rest of the paper.
+    rest
+  }
 
   if (bibliography-file != none) {
     show bibliography: set text(8pt)
-    bibliography(bibliography-file, title: text(10pt, "References"), style: bibliography-style)
+    // MyST rewrites the .bib file and drops braces, so "van Gemert" is read as a droppable
+    // particle and cited as "Gemert". Brace such surnames again so the particle stays.
+    let particle = regex("\\b(?:van|von|de|der|den|du|da|di|le|la) [A-Z][^,{}=]*,")
+    let source = read(bibliography-file).replace(particle, m => "{" + m.text.slice(0, -1) + "},")
+    bibliography(bytes(source), title: text(10pt, "References"), style: bibliography-style)
+  }
+
+  if has-appendix {
+    pagebreak()
+    // The appendix title is not numbered; its sections are A.1, A.2, ...
+    counter(heading).update(0)
+    set heading(numbering: (..n) => if n.pos().len() > 1 { numbering("A.1", ..n.pos()) })
+    // No page limit here, so the appendix table stays where the text introduces it.
+    set figure(placement: none)
+    appendix-body
   }
 }

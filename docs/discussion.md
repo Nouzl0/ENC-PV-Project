@@ -1,12 +1,37 @@
 (discussion)=
 # Discussion
 
-**Geometry versus appearance.** Keeping the geometric stages explicit makes failures diagnosable: when a whole board is wrong, the intermediate images show whether the quadrilateral, the grid or the orientation is at fault, which a single network mapping the photograph to 64 labels [@masouris2024] does not allow. The price is that a geometric failure is final. A visual check of the rejected ChessReD2K photographs shows a common pattern: the board covers a small part of the frame, the camera is low, so the far ranks are compressed into a few pixels, and the floor carpet has a high-contrast checkered pattern that produces dense, regular Hough segments and competes with the board for the densest region.
+## Modular versus end-to-end
 
-**Perspective and crop size.** A homography rectifies only the board plane, so on oblique views a tall piece is projected behind its square ({numref}`fig-rectification`) and the crop of a square contains the top of the piece in front of it. This is the main reason for the queen–king confusion, since the two differ mainly at the top. A larger crop scale includes more of the own piece but also more of the neighbours. A crop that extends upwards in the image, in the direction in which pieces project, would address the cause; Wölflein and Arandjelović [@wolflein2021] use position-dependent crops for this reason.
+On the same test photographs, the modular system wins per board but loses per square ({numref}`tbl-comparison`). Both results come from how the errors are distributed. In the modular system, geometry is all or nothing. When the grid and the orientation are correct, every crop shows the right square, and the classifier only has to recognise one piece at a time. On these well-detected boards it is right on almost every square. When the grid or the orientation is wrong, the whole board is lost. The errors therefore pile up on a few failed boards, the separate group in the right panel of {numref}`fig-mistakes`, and they lower the occupancy F1 from 0.995 to 0.950 ({numref}`fig-binary`).
 
-**Orientation.** During preparation the annotation makes the orientation unambiguous and the agreement score detects wrong grids. At inference the colour test is reliable whenever the grid is correct, because it compares the brightness of 32 squares with 32; the rank test assumes that white pieces are nearer to rank 1, which fails in some endgames. The rank and file labels printed on most boards could be classified instead.
+The end-to-end network has no such all-or-nothing step. It finds the board and its orientation without a separate stage, and its numbers suggest that its errors are spread more evenly. With 3.40 wrong squares per board on average, only 15.3 % of its boards are without error. This also matters to a user who corrects the result by hand. A board with a wrong grid looks wrong at a glance and can be photographed again, while a scattered error must be searched for.
 
-**The custom dataset.** As a test bench the trajectory dataset served well: labels cannot be wrong and each (piece, square) pair appears once. As a training set it is too small. The 53 training photographs contain 553 occupied crops, about 46 per piece type, of one chess set seen from directly above, where pieces are reduced to round silhouettes and the type is visible only in small details of the top. Occupancy and colour are learned, the type is not. Augmentation can vary the appearance of these 46 examples, but it cannot show the network the shapes of another set; it addresses the difference between datasets, not the lack of examples, which is what fine-tuning a model trained on ChessReD addresses ({numref}`tbl-augmentation-results`).
+## How fair is the comparison?
 
-**Limitations.** On ChessReD each configuration was trained once, so its run-to-run variation is not quantified; the spread over seeds on the custom set gives an indication. Only ChessReD2K is used, because the orientation step needs the bounding boxes; the remaining 8,722 ChessReD photographs could be used if their orientation were obtained otherwise, for example from a first model. The custom validation set shares empty squares with its training neighbours.
+Both systems were tested on the same 2,129 photographs with the same metrics. Several other differences remain, and most of them favour the end-to-end network:
+
+- **Training data.** The ResNeXt was trained on 6,479 photographs of 60 games, the classifier here on 1,390 photographs of 14 games.
+- **Model size.** The ResNeXt has 88.8 million parameters, the classifier here 0.8 million.
+- **Labels.** The modular system needs piece boxes to orient its training photographs, which only ChessReD2K provides. The end-to-end network trains on positions alone and can use all of ChessReD.
+- **Test subset.** The ChessReD2K test subset of three games is easier than the full split: 48.4 % against 38.0 % of boards without error. Results on the subset alone overstate the system.
+- **Published numbers.** The ResNeXt and Chesscog results are taken from the paper and were not reproduced. Differences in how a metric is computed would go unnoticed.
+
+The comparison therefore shows what the two designs achieve as built, not which one is better at equal resources. It does show that board detection need not limit the modular design as much as the Chesscog result suggested. The detector here yields a usable grid on about 95 % of the full test photographs, while Chesscog found the board in 34 %.
+
+## Why queens and kings are confused
+
+Queen and king are the classifier's main weakness: the black queen has the lowest F1 and the lowest ROC curve ({numref}`tbl-metrics`, {numref}`fig-roc`). A homography rectifies only the board plane, so the top of a tall piece is projected one or two squares behind its base ({numref}`fig-rectification`). Queen and king are the two tallest pieces and differ mainly at the top, which is exactly the part that leaves the crop. Larger crops did not help ({numref}`fig-design`), probably because a larger window adds the neighbouring pieces as much as the top of its own piece. A crop that extends only away from the camera, in the direction in which pieces lean, would address the cause; {cite:t}`wolflein2021` use such crops.
+
+## Why the custom set was hard
+
+The custom set was meant to start the project, and it did: it debugged the geometry without a single manual label. As training data it was too small and too unusual. Seen from directly above, all pieces are round silhouettes that differ only in small details of their tops, and 46 examples per piece type do not teach those details. The ChessReD2K model does not help either, because it learned pieces from oblique views. Augmentation can vary the appearance of the examples that exist, but it cannot supply shapes that are missing.
+
+## Limitations and our own faults
+
+- **Texture fools the board detector.** The detector picks the region with the most segment length, and a finely textured carpet produces more segment length than a chessboard ({numref}`fig-failures`). The failure was identified only during the final evaluation, too late to change the detector. Scoring candidate regions by the regularity of their lines, for example with the comb used to refine the grid, would likely remove most of these failures.
+- **A simple orientation rule.** The rank rule fails in endgames. The letters and digits printed along the edges of most boards would be a more reliable cue.
+- **Little training data.** Only the 1,390 usable ChessReD2K training photographs were used. The other 5,037 photographs of the ChessReD training split could have been oriented by a first model and added to training.
+- **Single runs and short training.** Each ChessReD2K configuration was trained once, so differences below about one point are not resolved. The selected model was still improving at its last epoch, so longer training would probably help.
+- **Optimistic custom results.** The custom validation photographs both selected and evaluated the model, and the chain design lets large crops recognise pieces by their neighbours.
+- **One chess set.** ChessReD contains a single chess set and board. Transfer to another set was tested only on the custom set, where it failed.

@@ -53,6 +53,9 @@ options:
     description: |
       Heading numbering style.
       See also https://typst.app/docs/reference/model/numbering/.
+  - id: appendix
+    type: boolean
+    description: Put the last chapter after the references, as an appendix numbered A.1, A.2.
   - id: theme
     type: string
     description: |

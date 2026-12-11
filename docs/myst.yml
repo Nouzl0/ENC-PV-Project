@@ -4,6 +4,7 @@ project:
   id: ce3ca642-7faf-48b4-a90b-aec99f5f2b59
 
   title: Recognition of Chess Pieces and Their Positions from a Single Photograph
+  subtitle: A modular pipeline against an end-to-end network
   short_title: Chess Position Recognition
   open_access: false
 
@@ -20,44 +21,38 @@ project:
       institution: Mendel University in Brno, Faculty of Business and Economics
 
   keywords:
-    - computer vision
+    - chess position recognition
     - chessboard detection
     - Hough transform
-    - homography
-    - convolutional neural network
+    - ChessReD
 
   parts:
     abstract: >
-      The report describes a system that recovers the piece placement of a chess
-      position from a single photograph. The board is located with the Canny
-      detector and the probabilistic Hough transform, refined to the 8 x 8 playing
-      grid by fitting a comb of evenly spaced lines to the edge profile, and
-      rectified by a homography; each of the 64 squares is then classified by a
-      small convolutional network into 13 classes. Training photographs are brought
-      into a common orientation by projecting the annotated piece positions onto
-      the detected grid, which also rejects incorrectly detected grids; at
-      inference the orientation is estimated from the square colours and the
-      distribution of the pieces. On the test split of the public ChessReD2K
-      dataset the complete system classifies 94.8 % of the squares correctly and
-      recognises 46.1 % of the positions without error. For the 95 % of
-      photographs whose grid is detected correctly these figures rise to 98.3 %
-      and 48.3 %, and 79 % of the positions have at most one wrong square; the
-      remaining 5 % with an incorrect grid cause two thirds of all errors. A small
-      dataset with labels generated from a known trajectory of the pieces was used
-      to verify the geometric pipeline, which succeeded on all its photographs.
+      This report describes a system that reads a chess position from one
+      photograph. Classical image processing finds the board and warps it to a
+      top-down view, and a small convolutional network classifies each square. The
+      pipeline was developed on a custom dataset with automatic labels, then trained
+      on part of the public ChessReD dataset and tested on its full test split of
+      2,129 photographs. The system recognises 38.0 % of these boards without
+      error, against 15.3 % for the end-to-end network of Masouris and van Gemert.
+      Per square it is slightly behind, with 5.7 % of the squares wrong against
+      5.3 %. A wrong grid or orientation on 7 % of the boards causes 70 % of
+      the wrong squares. On the other boards 98.2 % of the squares are right
+      (mean F1 0.928).
 
     acknowledgements: >
-      Mendel University in Brno, Faculty of Business and Economics.
+      Course Computer Vision (ENC-PV), Mendel University in Brno. Data:
+      ChessReD by Masouris and van Gemert (TU Delft).
 
     availability: >
-      Source code, tests and instructions for reproducing all experiments are in
-      the project repository (README.md).
+      ChessReD is public. Code, tests and the commands for every experiment:
+      [github.com/Nouzl0/ENC-PV-Project](https://github.com/Nouzl0/ENC-PV-Project).
 
   exports:
     - format: pdf
       template: templates/lapreprint-typst
       output: exports/project.pdf
-      kind: "Project PV"
+      kind: "Computer Vision"
       short_citation: "Nosál"
       logo: figures/logo.jpg
       theme: blue.darken(60%)

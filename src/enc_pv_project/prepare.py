@@ -34,7 +34,7 @@ PIECE_LETTERS = "PRNBQKprnbqk"  # ChessReD category_id 0..11
 BASE_HEIGHT = 0.9  # a piece's base sits at 90% of its bounding box height
 
 
-def _fen(pieces: list[dict]) -> str:
+def pieces_to_fen(pieces: list[dict]) -> str:
     board = chess.Board(None)
     for p in pieces:
         square = chess.parse_square(p["chessboard_position"])
@@ -130,7 +130,7 @@ def prepare_chessred(root: Path, subset: str = "2k") -> None:
     pieces: dict[str, list[dict]] = defaultdict(list)
     for p in coco["annotations"]["pieces"]:
         pieces[names_by_id[p["image_id"]]].append(p)
-    fens = {n: _fen(pieces[n]) for n in names}
+    fens = {n: pieces_to_fen(pieces[n]) for n in names}
     (root / "fens.json").write_text(json.dumps(fens), encoding="utf-8")
     (root / "splits.json").write_text(json.dumps(split_names), encoding="utf-8")
 

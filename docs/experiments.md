@@ -3,93 +3,138 @@
 
 ## Protocol and metrics
 
-The results in this and the next section are for the reference configuration of {ref}`method` (crop scale $s = 1.2$, small CNN, basic augmentation, fixed seed), trained on a single machine with an Intel Arc GPU, which limited the number of experiments. On ChessReD2K the official training split was used without the 52 photographs rejected during preparation (1,390 remain), and the epoch was selected on the validation split (321 of 330 photographs). The custom model uses the random 53/22 split.
+The complete system is evaluated with the four metrics of {cite:t}`masouris2024`, so that its numbers can be set directly next to theirs:
 
-*Validation* measures the classifier alone on crops from the cached, correctly oriented boards. *Testing* runs the complete system on photographs never used for training or model selection: the board is detected from scratch, the orientation is estimated automatically for ChessReD and fixed for the custom set, and the predicted position is compared with the annotation. For ChessReD this is the official ChessReD2K test split (306 photographs), including those rejected during preparation, since a deployed system cannot reject them; the custom set has no test split, so its validation photographs are used.
+- *wrong squares per board*, the mean number of squares a user would have to correct;
+- *boards without error*, the share of photographs whose whole position is right;
+- *boards with at most one error*, the same with one correction allowed;
+- *square error rate*, the share of all squares labelled wrongly.
 
-*Square accuracy* is the fraction of squares labelled correctly. Since about 70 % of the squares are empty, *piece-square accuracy*, the fraction of occupied squares recognised correctly, is also given. *Exact-board accuracy* is the fraction of photographs whose whole position is correct, the strictest metric and the one that matters to a user, and the mean number of *wrong squares per photograph* is what a user would have to correct by hand.
+About 70 % of all squares are empty and easy, so the classifier alone is also measured by its *piece-square accuracy*, the share of occupied squares labelled correctly. On the test split, the standard metrics are reported as well. *Precision*, *recall* and their harmonic mean *F1* come from the confusion matrix, and the area under the ROC curve (*AUC*) from the network's class probabilities.
 
-## Classifier on validation data
+*Validation* measures the classifier on crops of correctly oriented ChessReD2K boards and selects the model. *Testing* runs the complete system, from board detection to the FEN string, on photographs not used before. Each test was run once, after all choices had been made.
 
-{numref}`tbl-validation` summarises the validation results. For the ChessReD model ({numref}`fig-curves`) the piece-square accuracy is still rising slightly after 30 epochs.
+The custom set has no separate test split. Its 22 validation photographs both selected and evaluated the model, so its figures are optimistic. Custom configurations were trained with three seeds and are reported as mean ± standard deviation. ChessReD2K runs take two hours each, so each configuration was trained once. With the size of the validation set, differences of less than about one point between two runs are within noise.
 
-:::{table} Validation accuracy of the square classifier (crop scale 1.2, small CNN).
-:label: tbl-validation
+## Step 1: the custom set
 
-| Dataset | Train / val photographs | Epochs | Square accuracy | Piece-square accuracy |
-|---|---|---|---|---|
-| ChessReD2K | 1,390 / 321 | 30 | 0.980 | 0.936 |
-| Custom | 53 / 22 | 30 | 0.921 | 0.484 |
-| Custom | 53 / 22 | 50 | 0.906 | 0.381 |
+The custom set showed that the geometric part of the pipeline works. On all 22 validation photographs the board was found and the grid was correct: the classifier trained on the custom set made no occupancy error and no colour error there ({numref}`fig-confusion`, right). It labelled only 32 % of the pieces correctly, however, and recognised no board without error. With 553 occupied training crops, about 46 per piece type, seen from directly above, the network learned where pieces are and which side they belong to, but not which piece they are. Real training data was needed, which led to ChessReD.
+
+## Step 2: comparison with the end-to-end network
+
+{numref}`tbl-comparison` sets the system next to the two systems that Masouris and van Gemert evaluated on the same 2,129 test photographs. Its columns are the four metrics defined above; the last row covers only the 306 ChessReD2K test photographs.
+
+:::{table} The complete system next to the results of {cite:t}`masouris2024` on the same 2,129 test photographs. Best value per column in bold.
+:label: tbl-comparison
+
+| System | Without error | ≤ 1 error | Wrong squares | Square error |
+|---|--:|--:|--:|--:|
+| Chesscog, modular | 2.3 % | 7.8 % | 42.87 | 73.6 % |
+| ResNeXt, end-to-end | 15.3 % | 25.9 % | **3.40** | **5.3 %** |
+| This report, modular | **38.0 %** | **67.0 %** | 3.66 | 5.7 % |
+| This report, ChessReD2K subset (306) | 48.4 % | 79.1 % | 3.16 | 4.9 % |
 :::
 
-:::{figure} figures/curves_chessred.png
-:label: fig-curves
-:width: 85%
+Per board, the modular system is far ahead. It recognises 38.0 % of the boards without error, two and a half times the 15.3 % of the end-to-end ResNeXt, and 67.0 % with at most one error, against 25.9 %. Per square, it is slightly behind: it gets 5.7 % of all squares wrong, against 5.3 %, or 3.66 wrong squares per board against 3.40.
 
-Training of the ChessReD2K model: training loss (left) and validation accuracy over all and over occupied squares (right).
+Both statements hold because the two systems lose their squares in different places ({numref}`fig-mistakes`). The modular system makes no error at all on many boards, but on a few boards it makes dozens. The right panel shows this as two groups: most boards have at most 12 wrong squares, and a separate group has between 13 and 64.
+
+:::{figure} figures/fig_mistakes.png
+:label: fig-mistakes
+:width: 100%
+
+Left: share of boards with at most $k$ wrong squares; markers are the published values. Right: wrong squares per board on the full test split.
 :::
 
-On ChessReD occupancy and colour are almost never wrong: of 20,544 validation squares, 39 empty squares were classified as occupied and 9 occupied ones as empty, and only 8 of 5,912 pieces got the wrong colour. Nearly all errors are confusions of type within one colour. The weakest classes are the black queen (recall 0.78), the black knight (0.83) and the white queen (0.84), and 80 of the 381 wrong piece squares (21 %) are queen–king confusions; pawns have a recall above 0.96. The custom model recognises occupancy and colour without error, but the type of piece only in 38–48 % of cases, and training for 50 instead of 30 epochs made it worse, a sign of overfitting.
+## Where the squares are lost
 
-## Complete system on test data
+**Wrong grids.** On the ChessReD2K test photographs it is known which grids are wrong, because the orientation check of {ref}`method` rejects them. A board was found in all 306 photographs, but in 14 of them (4.6 %) the grid is wrong. Each of these has 27 to 61 wrong squares, while no photograph with a correct grid has more than 12. Outside ChessReD2K there are no piece boxes, so on the full test split a board with more than 12 wrong squares is counted as a wrong grid. This rule marks 104 boards (4.9 %), which hold 61 % of all wrong squares. In both examples of {numref}`fig-failures` the detector chose a patch of textured carpet instead of the board.
 
-On ChessReD a board was found in all 306 test photographs, but in 14 of them (4.6 %) the grid is wrong ({numref}`tbl-test`). These are exactly the 14 test photographs that preparation had rejected, which confirms that the agreement criterion identifies incorrect grids. Each has between 27 and 62 wrong squares ({numref}`fig-test-errors`), and together they cause 692 of the 1,013 wrong squares (68 %).
+:::{figure} figures/fig_failures.jpg
+:label: fig-failures
+:width: 100%
 
-:::{table} Whole-system results on held-out photographs (detection, orientation and classification).
-:label: tbl-test
-
-| Test set | Photographs | Exact board | Square accuracy | Piece-square accuracy | Wrong squares per photograph |
-|---|---|---|---|---|---|
-| ChessReD2K test, all | 306 | 0.461 | 0.948 | 0.909 | 3.31 |
-| ChessReD2K test, correct grid | 292 | 0.483 | 0.983 | 0.955 | 1.10 |
-| Custom validation (50-epoch model) | 22 | 0.045 | 0.906 | 0.381 | 6.05 |
+Two wrongly detected grids, colours as in {numref}`fig-detection`. The carpet texture produces more segment length than the board.
 :::
 
-:::{figure} figures/test_errors.png
-:label: fig-test-errors
-:width: 95%
+**Orientation.** A further 38 boards (1.8 %) are read largely correctly but rotated. They hold 8.6 % of the wrong squares. In 37 of them the board is turned by 180°, the case the rank rule decides, and these boards hold a median of 9.5 pieces against 20 on the whole test split. The rule fails on sparse endgames, as expected.
 
-Wrong squares per ChessReD2K test photograph, for photographs with a correct grid (left) and with an incorrectly detected grid (right).
+**Classification.** Grid and orientation failures together affect 6.7 % of the boards but cause 70 % of the wrong squares. Below, these are called *failed boards*, and the remaining 1,987 boards *well-detected boards*. On the well-detected boards the square error rate is 1.8 %, 40.8 % of the boards are without error and 71.8 % have at most one wrong square. Most of their 2,333 wrong squares, 1,903, have the right colour but the wrong piece type ({numref}`fig-confusion`). Queen and king are confused most often: 402 squares, 20 % of the wrongly labelled pieces. Validation shows the same pattern, with 18 % queen–king confusions.
+
+:::{figure} figures/fig_confusion.png
+:label: fig-confusion
+:width: 100%
+
+Confusion matrices, rows normalised to 100 %. Left: well-detected boards of the full test split. Right: custom validation set, model trained on the custom set.
 :::
 
-With a correct grid the system recognises 48 % of the positions without error, 79 % with at most one and 87 % with at most two wrong squares. The automatic orientation failed on 2 of these 292 boards, both turned by 180° and both endgames with six pieces, where the rank rule is expected to fail; the colour test never failed. The remaining errors come from the classifier and have the structure seen in validation ({numref}`fig-confusion-test`): 54 empty squares taken as occupied, 20 missed pieces, 3 colour errors and 247 type confusions, 40 of them queen–king. That the test accuracy on occupied squares (0.955) exceeds the validation accuracy (0.936) reflects the different games in the two splits and shows that, with a single training run, differences of one or two points should not be over-interpreted.
+## Standard metrics
 
-:::{figure} figures/confusion_test_chessred.png
-:label: fig-confusion-test
-:width: 70%
+Each square of the output FEN is either a piece or empty, which gives the classic binary confusion matrix ({numref}`fig-binary`). Over all 2,129 test photographs, failed boards included (left), the recall is 0.971: the system finds 97.1 % of the pieces. The precision is 0.930: 93.0 % of the squares it marks as occupied hold a piece. Together they give an F1 of 0.950. Most of these errors come from the failed boards. On the well-detected boards (right), only 282 of the 3,213 false positives and 104 of the 1,277 false negatives remain, and the F1 rises to 0.995.
 
-Confusion matrix of the complete system on the ChessReD2K test split (rows: annotation, columns: prediction).
+:::{figure} figures/fig_binary.png
+:label: fig-binary
+:width: 100%
+
+Each square of the output FEN as piece (positive) or empty (negative), shares per row. Left: all test photographs. Right: well-detected boards.
 :::
 
-On the custom set the board was found and correctly oriented in all 22 photographs, and the whole-system results equal the validation results of the same model: the classifier is the only source of error.
+{numref}`tbl-metrics` splits the output into the 13 classes. Its first columns measure the classifier alone, on the well-detected boards. The classifier's accuracy over their 127,168 squares is 98.2 %, and its F1 averaged over the 13 classes is 0.928. Empty squares and pawns, the most frequent classes, reach an F1 of at least 0.975; knights, bishops and queens lie around 0.90. The weakest class is the black queen, with an F1 of 0.837: of the 255 squares wrongly labelled as black queen, 195 hold the black king. The last column gives the F1 of the complete system on all photographs. Its mean over the 13 classes falls to 0.852, because the failed boards cost every class.
 
-## Training design
+:::{table} Per-class metrics on the 1,987 well-detected test boards. Support: squares of the class. System F1: complete system on all 2,129 boards.
+:label: tbl-metrics
 
-Three choices of the training procedure are compared on the validation splits; the test split is used once, for the configuration selected there. On the custom set every configuration is trained with three seeds and the mean and standard deviation are reported; on ChessReD one run per configuration was affordable. The metric is piece-square accuracy.
-
-**Augmentation and fine-tuning.** If the full augmentation helps, it should help most where training and test data differ: on the small custom set, and when a model trained on ChessReD is applied without retraining to the custom photographs, which show another set, board and viewpoint. The same table compares training the custom model from random weights with fine-tuning the ChessReD model (full augmentation, $s = 1.2$), which tests how much of the type recognition learned from 1,390 photographs transfers to another set ({numref}`tbl-augmentation-results`).
-
-:::{table} Validation piece-square accuracy for the two augmentation levels (custom set: mean ± standard deviation over three seeds).
-:label: tbl-augmentation-results
-
-| Training data | Initialisation | Evaluated on | Basic | Full |
-|---|---|---|---|---|
-| ChessReD2K | random | ChessReD2K | pending | pending |
-| ChessReD2K | random | custom (no custom training) | pending | pending |
-| custom | random | custom | pending | pending |
-| custom | ChessReD model | custom | pending | pending |
+| Class | Precision | Recall | F1 | Support | System F1 |
+|---|--:|--:|--:|--:|--:|
+| Empty | 0.999 | 0.997 | 0.998 | 85,617 | 0.975 |
+| White pawn | 0.977 | 0.974 | 0.975 | 10,924 | 0.929 |
+| White rook | 0.930 | 0.964 | 0.947 | 2,798 | 0.892 |
+| White knight | 0.901 | 0.898 | 0.900 | 1,900 | 0.860 |
+| White bishop | 0.908 | 0.913 | 0.910 | 2,153 | 0.853 |
+| White queen | 0.876 | 0.921 | 0.898 | 1,077 | 0.856 |
+| White king | 0.967 | 0.936 | 0.951 | 1,987 | 0.901 |
+| Black pawn | 0.981 | 0.978 | 0.980 | 10,800 | 0.939 |
+| Black rook | 0.943 | 0.944 | 0.944 | 2,881 | 0.885 |
+| Black knight | 0.882 | 0.909 | 0.896 | 2,056 | 0.835 |
+| Black bishop | 0.907 | 0.922 | 0.914 | 1,946 | 0.765 |
+| Black queen | 0.785 | 0.895 | 0.837 | 1,042 | 0.780 |
+| Black king | 0.936 | 0.884 | 0.909 | 1,987 | 0.605 |
+| Mean, 13 classes | 0.922 | 0.933 | 0.928 | 127,168 | 0.852 |
+| Mean, 12 pieces | 0.916 | 0.928 | 0.922 | 41,551 | 0.842 |
 :::
 
-**Crop scale.** The scale $s$ trades the part of the own piece inside the window against clutter from neighbouring squares ({numref}`fig-rectification`). On the oblique ChessReD views pieces lean into the squares behind them, so an optimum above $s = 1$ is expected there and a weaker dependence on the custom set, photographed from above. The values $s \in \{1.0, 1.2, 1.5, 1.8\}$ are compared ({numref}`tbl-scale`); the largest leaves room for the shift within the 50 px margin. With the full augmentation the window varies by ±10 % around the nominal scale.
+The ROC curves of {numref}`fig-roc` rank all squares by the probability that the network gives to one class. Every AUC is above 0.998, but mainly because almost all negatives are empty squares, which are easy to reject; the logarithmic axis shows the differences. At a false positive rate of $10^{-3}$, the network finds 78 % of the black queens but at least 89 % of the other queens and kings.
 
-:::{table} Validation piece-square accuracy against crop scale (custom set: mean ± standard deviation over three seeds).
-:label: tbl-scale
+:::{figure} figures/fig_roc.png
+:label: fig-roc
+:width: 100%
 
-| Crop scale $s$ | ChessReD2K, full | Custom, basic | Custom, full |
-|---|---|---|---|
-| 1.0 | pending | pending | pending |
-| 1.2 | pending | pending | pending |
-| 1.5 | pending | pending | pending |
-| 1.8 | pending | pending | pending |
+One-vs-rest ROC curves of the twelve piece classes on the same boards as {numref}`tbl-metrics`. Logarithmic false positive axis.
+:::
+
+## Design choices: crop scale and augmentation
+
+Two design choices were compared on validation data ({numref}`fig-design`). The crop scale had no reliable effect on ChessReD2K. The four runs with full augmentation lie between 0.918 and 0.927 piece-square accuracy, a spread within the noise. On the custom set larger crops were better. There, however, the neighbours of a piece are always the same pieces of the chain, so a larger crop can identify a piece by its neighbours rather than by its shape.
+
+The full augmentation lowered validation accuracy everywhere. At $s = 1.2$ it cost 1.4 points on ChessReD2K, more than the noise, and 4 to 10 points on the custom set. In both cases training and validation photographs show the same chess set, camera and light, so the network spends effort on variation that the validation photographs never show. The selected model therefore uses the basic augmentation at $s = 1.2$ and reaches 0.941 piece-square accuracy on validation.
+
+:::{figure} figures/fig_design.png
+:label: fig-design
+:width: 100%
+
+Validation piece-square accuracy against crop scale for both augmentation levels.
+:::
+
+## Transfer to another chess set
+
+The custom set shows a different chess set, from a different viewpoint, so it tests whether the ChessReD2K classifier transfers ({numref}`tbl-transfer`). The classifier does not transfer. Applied without custom training, both ChessReD2K models label most pieces as pawns and recognise at most 12 % of the pieces. The full augmentation helps only where it was meant to: it removes most colour errors, but not the confusion of piece types. Fine-tuning the ChessReD2K model on the custom training photographs made occupancy and colour perfect, but the result was less accurate than training from scratch. All runs in {numref}`tbl-transfer` use $s = 1.2$.
+
+:::{table} Piece-square accuracy on the 22 custom validation photographs. Custom training: mean ± standard deviation over three seeds.
+:label: tbl-transfer
+
+| Starting point | Custom training | Basic augmentation | Full augmentation |
+|---|---|--:|--:|
+| ChessReD2K model | none | 0.079 | 0.121 |
+| random weights | 53 photographs | 0.310 ± 0.013 | 0.273 ± 0.016 |
+| ChessReD2K model | 53 photographs | 0.239 ± 0.015 | 0.226 ± 0.023 |
 :::

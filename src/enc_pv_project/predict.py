@@ -35,12 +35,42 @@ def load_classifier(checkpoint: Path) -> Classifier:
     return Classifier(model.to(device).eval(), device, ckpt["scale"], ckpt["size"])
 
 
-def predict_photo(photo: Path, clf: Classifier, rotations: int | None) -> chess.Board:
-    """Classify the 64 squares of `photo` and return the position.
+@dataclass
+class Position:
+    board: chess.Board  # recognised position
+    rotations: int  # 90 deg turns from the grid's image order to the standard view
+    scores: np.ndarray  # (8, 8, 13) class probabilities, standard view
+
+
+def classify_squares(
+    img: np.ndarray, grid: np.ndarray, clf: Classifier, rotations: int | None = None
+) -> Position:
+    """Classify the 64 squares of a detected `grid` (corners from `detect_board`).
 
     `rotations`: 90 deg clockwise turns from the standard view (a8 top-left) to the
     grid's image order (custom photos: 2). None = find it automatically, for photos
     taken from any side (see `orientation.auto_rotations`).
+    """
+    tiles = cut_squares(img, grid, clf.scale)  # (8, 8, side, side, 3)
+    batch = crops_to_tensor(tiles.reshape(64, *tiles.shape[2:]), clf.size)
+    with torch.no_grad():
+        logits = clf.model(batch.to(clf.device))
+    labels = logits.argmax(1).cpu().numpy().reshape(8, 8)
+    scores = logits.softmax(1).float().cpu().numpy().reshape(8, 8, -1)
+
+    if rotations is None:
+        rotations = auto_rotations(tiles, labels)
+    # Inverse of dataset.labels_in_image_order: image order -> standard view.
+    return Position(
+        grid_to_board(np.rot90(labels, rotations)),
+        rotations,
+        np.rot90(scores, rotations),
+    )
+
+
+def predict_photo(photo: Path, clf: Classifier, rotations: int | None) -> chess.Board:
+    """Detect the board in `photo` and return its position (see `classify_squares`).
+
     Raises ValueError if the image cannot be read or no board is found.
     """
     img = cv2.imread(str(photo))
@@ -49,13 +79,4 @@ def predict_photo(photo: Path, clf: Classifier, rotations: int | None) -> chess.
     det = detect_board(img)
     if det is None:
         raise ValueError(f"board not found in {photo}")
-
-    tiles = cut_squares(img, det.grid, clf.scale)  # (8, 8, side, side, 3)
-    batch = crops_to_tensor(tiles.reshape(64, *tiles.shape[2:]), clf.size)
-    with torch.no_grad():
-        labels = clf.model(batch.to(clf.device)).argmax(1).cpu().numpy().reshape(8, 8)
-
-    if rotations is None:
-        rotations = auto_rotations(tiles, labels)
-    # Inverse of dataset.labels_in_image_order: image order -> standard view.
-    return grid_to_board(np.rot90(labels, rotations))
+    return classify_squares(img, det.grid, clf, rotations).board

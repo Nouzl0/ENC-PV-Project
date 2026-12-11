@@ -39,4 +39,5 @@ photo → board detection → perspective correction → 64 squares → classifi
 | 3 | Square cropping and training data preparation | done |
 | 4 | Piece classification | done |
 | 5 | FEN assembly, CLI, evaluation | done |
-| 6 | Finalising the project report | draft done; final numbers after the remaining training runs |
+| 6 | Finalising the project report | done |
+| 7 | Demo of the board detector (`chessboard-demo`) | done |

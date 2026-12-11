@@ -13,10 +13,25 @@ uv sync
 uv run enc-pv-project --help
 ```
 
+The repository holds two packages: `enc_pv_project` (the pipeline and its CLI) and
+`chessboard_detection` (a one-page web demo, see below).
+
 PyTorch is installed from the Intel XPU index (Arc GPUs); on other machines change
 the index URL in `pyproject.toml` to `https://download.pytorch.org/whl/cpu`.
 Training runs on the CPU too (slower). Behind a TLS-inspecting proxy add
 `--system-certs` to `uv` commands.
+
+## Demo
+
+```
+uv run chessboard-demo                    # opens http://localhost:8000
+uv run chessboard-demo --checkpoint runs/<model>.pt --port 8080
+```
+
+A local web page: choose a photo and it shows the detected grid, the top-down view
+with the recognised pieces lettered (white red, black blue), a board diagram and the
+FEN piece placement. The default model, `runs/tmasouris_cnn_s1.2_seed0.pt`, is the
+one selected in the report; it was trained on ChessReD, so use ChessReD photos.
 
 ## Data
 
@@ -68,6 +83,10 @@ uv run enc-pv-project test --dataset custom --checkpoint runs/tmasouris_cnn_s1.2
 uv run enc-pv-project test --dataset custom --checkpoint runs/tmasouris_cnn_s1.2_seed0_augfull.pt --out runs/xdomain_full
 uv run enc-pv-project test --dataset chessred --checkpoint runs/<best ChessReD run on validation>.pt --out runs/test_chessred
 uv run enc-pv-project test --dataset custom --checkpoint runs/project_cnn_s1.2_seed0_augfull_ft.pt --out runs/test_custom_ft
+
+# E. full ChessReD test split (2,129 photos), the test set of Masouris and van Gemert
+uv run python scripts/test_full_chessred.py --checkpoint runs/tmasouris_cnn_s1.2_seed0.pt
+uv run python scripts/test_scores.py   # class probabilities for precision, recall, F1, ROC
 ```
 
 `uv run python -m enc_pv_project ...` is equivalent to `uv run enc-pv-project ...`.
@@ -80,14 +99,21 @@ uv run ruff check . && uv run ruff format --check .   # lint and formatting
 ```
 
 The tests cover the label/board conversions, both orientation steps, the crop
-geometry and preprocessing, the dataset splits, checkpoint loading and the CLI.
+geometry and preprocessing, the dataset splits, checkpoint loading, the CLI and the
+demo (detection on a synthetic board and its web server).
 They need no training; the only data file they read is
 `data/project/annotations.json`. pytest, ruff and mystmd (report) are in the `dev`
 dependency group, which `uv sync` installs by default.
 
 ## Report
 
+The report is finished; its sources are in `docs/` and the PDF is built with
+
 ```
 cd docs
 uv run myst build --pdf     # needs typst; `--html` builds the web version
 ```
+
+`tools/` holds the writing checks used for it (prose lint, number audit against
+`runs/`, figure generation, PDF layout checks); see [tools/README.md](tools/README.md).
+They need the optional `writing` dependency group: `uv sync --group writing`.

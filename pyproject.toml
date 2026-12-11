@@ -17,10 +17,15 @@ dependencies = [
 
 [project.scripts]
 enc-pv-project = "enc_pv_project:main"
+chessboard-demo = "chessboard_detection:main"
 
 [build-system]
 requires = ["uv_build>=0.13.1,<0.14.0"]
 build-backend = "uv_build"
+
+# Two packages: the pipeline and the web demo of its board detector.
+[tool.uv.build-backend]
+module-name = ["enc_pv_project", "chessboard_detection"]
 
 # PyTorch with Intel XPU (Arc GPU) support. The index is deliberately not `explicit`:
 # torch also needs `triton-xpu`, which only exists on this index. For a CPU-only
@@ -38,6 +43,10 @@ dev = [
     "mystmd>=1.11.0",
     "pytest>=9.2.0",
     "ruff>=0.17.6",
+]
+writing = [
+    "proselint>=0.16.0",
+    "textstat>=0.7.13",
 ]
 
 [tool.pytest.ini_options]

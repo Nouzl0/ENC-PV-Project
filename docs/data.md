@@ -1,25 +1,36 @@
 (data)=
 # Data
 
-## Custom dataset with a known trajectory
+The project used two datasets in turn ({numref}`tbl-datasets`). A small custom dataset served to build and debug the pipeline. The public ChessReD dataset then served to train the classifier and to compare the system with published results.
 
-The custom dataset consists of 75 photographs (886 × 886 px) of one board taken by a camera fixed above it, so the board appears almost fronto-parallel. It is seen from black's side, with h1 in the upper-left corner of every image. To avoid manual annotation, the pieces were moved according to a fixed rule and the labels were generated from it.
+:::{table} The two datasets and their role in the project.
+:label: tbl-datasets
 
-The twelve piece types (black pawn, rook, knight, bishop, queen and king, then the same white pieces) form a chain that travels along a boustrophedon path: a8 to h8, h7 to a7, a6 to h6 and so on to a1. In photograph $n$ piece $i$ of the chain stands on path position $n-1-i$, if that position lies on the board. The first photograph shows only the black pawn on a8, the last only the white king on a1, and the sequence has $64 + 12 - 1 = 75$ photographs in which every piece type visits every square exactly once ({numref}`fig-custom`). The positions are not legal chess positions, which does not matter for square classification.
+| | Custom set | ChessReD2K | ChessReD (full) |
+|---|---|---|---|
+| Photographs | 75 | 2,078 | 10,800 |
+| Games | – | 20 | 100 |
+| View | from above | phones, all around the board | phones, all around the board |
+| Labels | generated from a fixed movement | position, piece boxes, board corners | position |
+| Split | 53 train / 22 validation | 1,442 / 330 / 306 | 6,479 / 2,192 / 2,129 |
+| Used for | developing the pipeline | training and validation | testing |
+:::
+
+## Custom set: labels for free
+
+The custom set was recorded at the start of the project, before any classifier existed. A camera fixed above one board took 75 photographs. The photographs were not annotated by hand; instead, the pieces followed a fixed movement. The twelve piece types form a chain that crawls along the board row by row, one square per photograph. The label of every photograph therefore follows from its number, and every piece type visits every square exactly once ({numref}`fig-custom`).
 
 :::{figure} figures/custom.jpg
 :label: fig-custom
 :width: 100%
 
-Photograph 40 of the custom dataset (left) and its 64 square crops at scale $s = 1.2$ (right). The chain of pieces stands on ranks 4 and 5, the fourth and fifth rows of crops from the top, because the board is seen from black's side.
+Photograph 40 of the custom set and its 64 square crops. The chain occupies ranks 4 and 5.
 :::
 
-The photographs are split at random by photograph into 53 for training and 22 for validation. Consecutive photographs differ in only a few squares, so validation accuracy on empty squares is optimistic; for occupied squares it is meaningful, because each (piece, square) pair occurs only once.
+This design made labelling errors impossible, which suited debugging the geometry. It also has two weaknesses. The positions are not legal chess positions, and neighbouring pieces always come in the same order, so a large crop can identify a piece by its neighbours. The photographs were split at random into 53 for training and 22 for validation.
 
-## ChessReD
+## ChessReD: real photographs
 
-ChessReD [@masouris2024] contains 10,800 photographs of 100 games taken with three phones from viewpoints all around the board. Each photograph is annotated in COCO format with the square and category of every piece. Only the 2,078 photographs of the ChessReD2K subset also have piece bounding boxes, which the orientation step of {ref}`method` needs, so this subset is used here with its official split into 1,442 training, 330 validation and 306 test photographs. The split is made by game (14, 3 and 3 games). The positions range from the opening to sparse endgames: on the validation split 71 % of the squares are empty, pawns are half of the pieces and queens only 4 %.
+ChessReD [@masouris2024] contains 10,800 photographs of 100 games taken with three phones from all sides and heights. Every photograph is labelled with its position, and the split into training, validation and test photographs is made by game. Only the ChessReD2K subset of 2,078 photographs from 20 games also has a bounding box for every piece. The training in this report needs these boxes to orient the board (see {ref}`method`), so the classifier is trained and selected on ChessReD2K. The system is tested on the full test split of 2,129 photographs, which contains the 306 ChessReD2K test photographs and is the test set of Masouris and van Gemert.
 
-One detail is worth recording. The copy of the dataset used here stores the images at 1024 × 1024 px, while the bounding boxes refer to the original 3024 or 3072 px images and must be scaled by the ratio of the widths; otherwise every box falls outside the board.
-
-Both datasets are converted to the same form, a table that maps each photograph to the piece placement of its FEN string, for example `rp6/8/8/8/8/8/8/8` for the second custom photograph.
+All ChessReD photographs show the same chess set and board. On the ChessReD2K validation split 71 % of the squares are empty and half of the pieces are pawns, while queens make up only 4 %.

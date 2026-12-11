@@ -78,8 +78,14 @@
 [# if doc.venue.title #]
   venue: "[-doc.venue.title-]",
 [# endif #]
+[# if doc.bibtex #]
+  bibliography-file: "[-doc.bibtex-]",
+[# endif #]
 [# if options.logo #]
   logo: "[-options.logo-]",
+[# endif #]
+[# if options.appendix #]
+  appendix: true,
 [# endif #]
 [# if options.kind #]
   kind: "[-options.kind-]",
@@ -107,9 +113,3 @@
 [-IMPORTS-]
 
 [-CONTENT-]
-
-// Reference list (MyST writes the cited entries of references.bib to main.bib).
-#{
-  show bibliography: set text(8pt)
-  bibliography("main.bib", title: text(10pt, "References"), style: "ieee")
-}

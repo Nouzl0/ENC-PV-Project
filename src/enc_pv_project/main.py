@@ -191,7 +191,8 @@ def sweep(
                 f"{level:<8} {scale:<7g} {mean(piece):.3f} +/- {pstdev(piece):.3f}    "
                 f"{mean(overall):.3f} +/- {pstdev(overall):.3f}"
             )
-    plot_path = runs / f"sweep_{config.image_dir.name}_{model}.png"
+    suffix = "_ft" if init is not None else ""
+    plot_path = runs / f"sweep_{config.image_dir.name}_{model}{suffix}.png"
     plot_sweep(rows, plot_path)
     print(f"plot: {plot_path}")
 

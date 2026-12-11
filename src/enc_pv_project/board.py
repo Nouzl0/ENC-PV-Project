@@ -110,11 +110,16 @@ def _fit_comb(profile: np.ndarray) -> tuple[int, int]:
     i8 = (np.arange(8) + 0.5) / 8
     best, best_score = (0, n - 1), -1e9
     for length in range(int(0.5 * n), n, 4):
-        for a in range(0, n - length, 2):
-            teeth = p_peak[np.round(a + i9 * length).astype(int).clip(0, n - 1)].mean()
-            gaps = p[np.round(a + i8 * length).astype(int).clip(0, n - 1)].mean()
-            if teeth - gaps > best_score:
-                best, best_score = (a, length), teeth - gaps
+        # all starts a at once; the first best (a, length) wins, as in a plain loop
+        a = np.arange(0, n - length, 2)
+        if len(a) == 0:
+            continue
+        teeth = p_peak[np.round(a[:, None] + i9 * length).astype(int).clip(0, n - 1)]
+        gaps = p[np.round(a[:, None] + i8 * length).astype(int).clip(0, n - 1)]
+        score = teeth.mean(axis=1) - gaps.mean(axis=1)
+        i = int(score.argmax())
+        if score[i] > best_score:
+            best, best_score = (int(a[i]), length), score[i]
     return best
 
 
