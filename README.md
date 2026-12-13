@@ -47,6 +47,7 @@ other 93 % of the boards, 98.2 % of the squares are right. The report explains w
 | [scripts/](scripts/) | custom-set annotations and the test on the full ChessReD test split |
 | [tests/](tests/) | pytest suite; needs no training and no dataset |
 | [docs/](docs/) | the report (MyST Markdown, exported to PDF with Typst) |
+| [presentation/](presentation/) | 10 slides + 3 backup slides as `presentation.pptx`, built by `build.py` with python-pptx (`uv run --group presentation python presentation/build.py`); `figures.py` draws its pictures with the pipeline; `notes.md` holds the speaker notes |
 
 ### `enc_pv_project`: the pipeline
 

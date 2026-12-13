@@ -44,6 +44,9 @@ dev = [
     "pytest>=9.2.0",
     "ruff>=0.17.6",
 ]
+presentation = [
+    "python-pptx>=1.0.2",
+]
 writing = [
     "proselint>=0.16.0",
     "textstat>=0.7.13",
