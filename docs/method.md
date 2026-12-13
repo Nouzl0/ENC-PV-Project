@@ -12,9 +12,9 @@ Board detection. Left: Hough segments (yellow), board region (blue), refined gri
 
 ## Board detection
 
-The board is the place where straight edges are densest: it contributes two families of nine parallel lines. The Canny detector finds the edges in the photograph, and the Hough transform finds straight segments among them. The segments are drawn into an empty image and thickened until neighbouring grid lines merge. The region with the largest total segment length is taken as the board, and a quadrilateral is fitted to its outline.
+The board is where straight edges are densest, since it contributes two families of nine parallel lines. The Canny detector finds the edges in the photograph, and the Hough transform finds straight segments among them. The segments are drawn into an empty image and thickened until neighbouring grid lines merge. The region with the largest total segment length is taken as the board, and a quadrilateral is fitted to its outline.
 
-This quadrilateral still includes the printed border around the playing area, so it is refined. The photograph is warped to a rough top-down view, and the edge strength in each column is summed into a profile with a peak at every vertical grid line. A *comb* of nine equally spaced teeth is then slid and stretched along this profile until its teeth sit on the peaks and the gaps between the teeth fall on empty board. The gaps matter: they stop the comb from locking onto the border, which has a strong edge but no regular lines behind it. The same fit on the rows gives the horizontal grid lines, and together they give the four corners of the playing grid.
+This quadrilateral still includes the printed border around the playing area, so it is refined. The photograph is warped to a rough top-down view, and the edge strength in each column is summed into a profile with a peak at every vertical grid line. A *comb* of nine equally spaced teeth is then slid and stretched along this profile until its teeth sit on the peaks and the gaps between the teeth fall on empty board. The gaps are important, because they stop the comb from locking onto the border, which has a strong edge but no regular lines behind it. The same fit on the rows gives the horizontal grid lines, and together they give the four corners of the playing grid.
 
 ## Top-down view and square crops
 

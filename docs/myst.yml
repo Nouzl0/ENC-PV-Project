@@ -3,8 +3,8 @@ version: 1
 project:
   id: ce3ca642-7faf-48b4-a90b-aec99f5f2b59
 
-  title: Recognition of Chess Pieces and Their Positions from a Single Photograph
-  subtitle: A modular pipeline against an end-to-end network
+  title: Chessboard detection and recognition
+  subtitle: From picture to FEN method
   short_title: Chess Position Recognition
   open_access: false
 
@@ -21,24 +21,23 @@ project:
       institution: Mendel University in Brno, Faculty of Business and Economics
 
   keywords:
-    - chess position recognition
+    - chessboard recognition
     - chessboard detection
     - Hough transform
-    - ChessReD
+    - computer Vision
 
   parts:
     abstract: >
-      This report describes a system that reads a chess position from one
+      This report describes a method that finds and reads chessboard from one
       photograph. Classical image processing finds the board and warps it to a
       top-down view, and a small convolutional network classifies each square. The
-      pipeline was developed on a custom dataset with automatic labels, then trained
+      pipeline was developed wjith small custom dataset with automatic labels, then trained
       on part of the public ChessReD dataset and tested on its full test split of
-      2,129 photographs. The system recognises 38.0 % of these boards without
+      2,129 photographs. The method recognises 38.0 % of these boards without
       error, against 15.3 % for the end-to-end network of Masouris and van Gemert.
       Per square it is slightly behind, with 5.7 % of the squares wrong against
       5.3 %. A wrong grid or orientation on 7 % of the boards causes 70 % of
-      the wrong squares. On the other boards 98.2 % of the squares are right
-      (mean F1 0.928).
+      the wrong squares.
 
     acknowledgements: >
       Course Computer Vision (ENC-PV), Mendel University in Brno. Data:

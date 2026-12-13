@@ -1,7 +1,7 @@
 (data)=
 # Data
 
-The project used two datasets in turn ({numref}`tbl-datasets`). A small custom dataset served to build and debug the pipeline. The public ChessReD dataset then served to train the classifier and to compare the system with published results.
+The project used two datasets in turn ({numref}`tbl-datasets`). A small custom dataset was used to build and debug the pipeline. The public ChessReD dataset came later; it trained the classifier and made a comparison with published results possible.
 
 :::{table} The two datasets and their role in the project.
 :label: tbl-datasets
@@ -18,7 +18,7 @@ The project used two datasets in turn ({numref}`tbl-datasets`). A small custom d
 
 ## Custom set: labels for free
 
-The custom set was recorded at the start of the project, before any classifier existed. A camera fixed above one board took 75 photographs. The photographs were not annotated by hand; instead, the pieces followed a fixed movement. The twelve piece types form a chain that crawls along the board row by row, one square per photograph. The label of every photograph therefore follows from its number, and every piece type visits every square exactly once ({numref}`fig-custom`).
+The custom set was recorded at the start of the project, before any classifier existed. A camera fixed above one board took 75 photographs. Nobody annotated the photographs by hand. Instead, the pieces followed a fixed movement. The twelve piece types form a chain that crawls along the board row by row, one square per photograph. The label of every photograph therefore follows from its number, and every piece type visits every square exactly once ({numref}`fig-custom`).
 
 :::{figure} figures/custom.jpg
 :label: fig-custom
@@ -27,7 +27,7 @@ The custom set was recorded at the start of the project, before any classifier e
 Photograph 40 of the custom set and its 64 square crops. The chain occupies ranks 4 and 5.
 :::
 
-This design made labelling errors impossible, which suited debugging the geometry. It also has two weaknesses. The positions are not legal chess positions, and neighbouring pieces always come in the same order, so a large crop can identify a piece by its neighbours. The photographs were split at random into 53 for training and 22 for validation.
+With this design, labelling errors were impossible, which was ideal for debugging the geometry. It has two weaknesses, though. The positions are not legal chess positions, and neighbouring pieces always come in the same order, so a large crop can identify a piece by its neighbours. The photographs were split at random into 53 for training and 22 for validation.
 
 ## ChessReD: real photographs
 
