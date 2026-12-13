@@ -40,7 +40,7 @@ class Subset(StrEnum):
 # Options shared by several commands.
 DatasetOpt = Annotated[Dataset, typer.Option(help="which dataset to use")]
 DataOpt = Annotated[
-    Path | None, typer.Option(help="Override the dataset's photo folder")
+    Path | None, typer.Option(help="override the dataset's photo folder")
 ]
 ModelOpt = Annotated[str, typer.Option(help="cnn (default) or resnet18")]
 EpochsOpt = Annotated[int, typer.Option(help="training epochs")]
@@ -54,7 +54,7 @@ RotOpt = Annotated[
     ),
 ]
 RunsOpt = Annotated[Path, typer.Option(help="output folder")]
-CheckpointOpt = Annotated[Path, typer.Option(help="Trained model (runs/*.pt)")]
+CheckpointOpt = Annotated[Path, typer.Option(help="trained model (runs/*.pt)")]
 InitOpt = Annotated[
     Path | None,
     typer.Option(help="start from this checkpoint's weights (fine-tuning)"),
@@ -199,11 +199,11 @@ def sweep(
 
 @app.command()
 def predict(
-    photo: Annotated[Path, typer.Argument(help="Photo of a chessboard")],
+    photo: Annotated[Path, typer.Argument(help="photo of a chessboard")],
     checkpoint: CheckpointOpt,
     dataset: DatasetOpt = Dataset.custom,
     rotations: RotOpt = None,
-    svg: Annotated[Path | None, typer.Option(help="Also save the board as SVG")] = None,
+    svg: Annotated[Path | None, typer.Option(help="also save the board as SVG")] = None,
 ) -> None:
     """Print the FEN piece placement predicted for one photo."""
     import chess.svg
@@ -255,7 +255,7 @@ def test(
 
 @app.command()
 def visualize(
-    photos: Annotated[list[Path], typer.Argument(help="Photos of chessboards")],
+    photos: Annotated[list[Path], typer.Argument(help="photos of chessboards")],
     scale: ScaleOpt = 1.2,
     augment: Annotated[
         Augment | None,

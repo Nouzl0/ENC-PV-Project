@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Chess position from a photo</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 1100px; margin: 2em auto; }
+    div { display: flex; gap: 1em; }
+    img { width: 33%; }
+  </style>
+</head>
+<body>
+  <h1>Chess position from a photo</h1>
+  <input type="file" accept="image/*" id="file">
+  <p id="status"></p>
+  <p><code id="fen"></code></p>
+  <div><img id="photo"><img id="board"><img id="diagram"></div>
+  <script>
+    // Send the chosen photo to the server and show its answer (see server.py).
+    file.onchange = async () => {
+      status.textContent = "...";
+      const response = await fetch("/", { method: "POST", body: file.files[0] });
+      const answer = await response.json();
+      status.textContent = answer.error || "";
+      fen.textContent = answer.fen || "";
+      for (const id of ["photo", "board", "diagram"]) {
+        document.getElementById(id).src = answer[id] || "";
+      }
+    };
+  </script>
+</body>
+</html>

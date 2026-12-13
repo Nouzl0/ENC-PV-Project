@@ -23,7 +23,7 @@ chessboard-demo = "chessboard_detection:main"
 requires = ["uv_build>=0.13.1,<0.14.0"]
 build-backend = "uv_build"
 
-# Two packages: the pipeline and the web demo of its board detector.
+# Two packages: the pipeline and its web demo (photo -> position).
 [tool.uv.build-backend]
 module-name = ["enc_pv_project", "chessboard_detection"]
 

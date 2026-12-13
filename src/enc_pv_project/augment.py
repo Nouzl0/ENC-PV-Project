@@ -51,9 +51,8 @@ def geometric(
 
     Shift up to `margin` px (grid errors) and a random quarter turn (at inference the
     grid starts at any board corner, so crops must not depend on it); `full` also
-    scales the crop side
-    by ZOOM (the shift shrinks so it stays inside the window) and flips it. The crops
-    can differ in size; `crops_to_tensor` resizes them.
+    scales the crop side by ZOOM (the shift shrinks so it stays inside the window) and
+    flips it. The crops can differ in size; `crops_to_tensor` resizes them.
     """
     check_level(level)
     w = tiles.shape[1]

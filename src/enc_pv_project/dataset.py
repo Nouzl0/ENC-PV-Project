@@ -39,12 +39,10 @@ _STD = np.array([0.229, 0.224, 0.225], np.float32)
 @dataclass
 class DatasetConfig:
     image_dir: Path
-    annotations: Path | None = (
-        None  # photo -> FEN; default <image_dir>/annotations.json
-    )
-    splits: Path | None = (
-        None  # {"train": [...], "val": [...], "test": [...]} of photos
-    )
+    # photo -> FEN; default <image_dir>/annotations.json
+    annotations: Path | None = None
+    # {"train": [...], "val": [...], "test": [...]} photo names; None = random split
+    splits: Path | None = None
     rotations: int = 2  # 90 deg clockwise turns standard view -> grid order (custom: 2)
     prepared: bool = False  # grids come pre-oriented from `prepare-chessred`
     val_fraction: float = 0.3  # random split only (no splits file)

@@ -38,7 +38,7 @@ def load_classifier(checkpoint: Path) -> Classifier:
 @dataclass
 class Position:
     board: chess.Board  # recognised position
-    rotations: int  # 90 deg turns from the grid's image order to the standard view
+    rotations: int  # as the `rotations` argument of `classify_squares`
     scores: np.ndarray  # (8, 8, 13) class probabilities, standard view
 
 

@@ -19,7 +19,12 @@ import cv2
 import numpy as np
 
 from enc_pv_project.augment import geometric, photometric, window
-from enc_pv_project.board import detect_board, detect_segments, square_centers
+from enc_pv_project.board import (
+    BoardDetection,
+    detect_board,
+    detect_segments,
+    square_centers,
+)
 from enc_pv_project.squares import PAD, SQUARE, slice_squares, warp_padded
 
 GAP = 30  # px between tiles in the crop mosaic
@@ -27,7 +32,10 @@ BG = 30  # mosaic background grey level
 
 
 def detection_view(
-    img: np.ndarray, segments: np.ndarray, edges: np.ndarray, det=None
+    img: np.ndarray,
+    segments: np.ndarray,
+    edges: np.ndarray,
+    det: BoardDetection | None = None,
 ) -> np.ndarray:
     """Photo with segments, board quad, grid and centres; edge map on the right."""
     vis = img.copy()
